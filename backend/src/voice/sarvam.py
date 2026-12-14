@@ -1,0 +1,136 @@
+"""Sarvam AI speech: Indian-language speech-to-text (Saaras) and text-to-speech (Bulbul).
+
+Free signup credits cover hundreds of test minutes. Everything is configurable by
+environment variable because model and voice names change between releases:
+
+  SARVAM_API_KEY      required to enable server voice
+  SARVAM_STT_MODEL    default saaras:v4
+  SARVAM_STT_MODE     default translit  (Hindi words in Roman script, which the Hinglish
+                      understanding layer reads best; 'codemix' keeps Devanagari)
+  SARVAM_TTS_MODEL    default bulbul:v4-flash
+  SARVAM_TTS_SPEAKER  optional: one speaker for every language (default: per-language map below)
+
+If the key is missing or a call fails, the browser falls back to its built-in speech.
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from dataclasses import dataclass
+
+import httpx
+
+
+BASE = "https://api.sarvam.ai"
+from haanji.lang.registry import sarvam_code
+# Bulbul v4 voices are per language and style. One female voice family where it exists, so
+# HaanJi sounds like the same assistant when the caller switches language. Stock voices only.
+SPEAKERS = {
+    "en": "ishita_en_customer",
+    "hinglish": "ishita_enhi_customer",
+    "hi": "ishita_hi_banking",
+    "mr": "ishita_mr_conversational",
+    "gu": "pooja_gu_customer",
+    "pa": "anand_pa_customer",
+    "bn": "roopa_bn_conversational",
+    "te": "kavitha_te_conversation",
+    "kn": "chaitra_kn_conversation",
+    "ta": "gokul_ta_narration",
+}
+KEYTERMS = ["AU Bank", "HaanJi", "FD", "EMI", "debit card", "credit card", "RuPay", "Royale", "Vikaas",
+            "BSBDA", "Platinum", "OTP", "ATM", "POS", "online"]
+
+
+@dataclass
+class SttResult:
+    transcript: str
+    language_code: str | None
+    ms: float
+
+
+@dataclass
+class TtsResult:
+    audio_b64: str
+    codec: str
+    ms: float
+
+
+class SarvamError(Exception):
+    pass
+
+
+class SarvamVoice:
+    def __init__(self, api_key: str | None = None, client: httpx.Client | None = None):
+        self.key = api_key if api_key is not None else os.environ.get("SARVAM_API_KEY", "")
+        self.stt_model = os.environ.get("SARVAM_STT_MODEL", "saaras:v4")
+        self.stt_mode = os.environ.get("SARVAM_STT_MODE", "translit")
+        self.tts_model = os.environ.get("SARVAM_TTS_MODEL", "bulbul:v4-flash")
+        self.speaker_override = os.environ.get("SARVAM_TTS_SPEAKER", "")
+        self._client = client or httpx.Client(base_url=BASE, timeout=httpx.Timeout(15.0, connect=5.0))
+
+    def speaker_for(self, lang: str) -> str:
+        return self.speaker_override or SPEAKERS.get(lang, SPEAKERS["hi"])
+
+    @property
+    def speaker(self) -> str:
+        return self.speaker_override or "per-language (ishita / pooja)"
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.key)
+
+    def _headers(self) -> dict:
+        return {"api-subscription-key": self.key}
+
+    def transcribe(self, audio: bytes, filename: str = "turn.wav", content_type: str = "audio/wav",
+                   mode: str | None = None, language_code: str = "unknown") -> SttResult:
+        if not self.enabled:
+            raise SarvamError("SARVAM_API_KEY not set")
+        t0 = time.perf_counter()
+
+        r = self._client.post("/speech-to-text", headers=self._headers(),
+                              data={"model": self.stt_model, "mode": mode or self.stt_mode, "language_code": language_code,
+                                    "keyterms": json.dumps(KEYTERMS)},
+                              files={"file": (filename, audio, content_type)})
+        if r.status_code != 200:
+            raise SarvamError(f"speech-to-text {r.status_code}: {r.text[:200]}")
+        body = r.json()
+        return SttResult(body.get("transcript", ""), body.get("language_code"), (time.perf_counter() - t0) * 1000)
+
+    def synthesize(self, text: str, lang: str, pace: float = 1.0, codec: str = "mp3",
+                   sample_rate: int = 22050) -> TtsResult:
+        if not self.enabled:
+            raise SarvamError("SARVAM_API_KEY not set")
+        t0 = time.perf_counter()
+        r = self._client.post("/text-to-speech", headers=self._headers(), json={
+            "text": text, "language_code": sarvam_code(lang), "model": self.tts_model,
+            "speaker": self.speaker_for(lang), "pace": pace, "speech_sample_rate": sample_rate, "output_audio_codec": codec})
+        if r.status_code != 200:
+            raise SarvamError(f"text-to-speech {r.status_code}: {r.text[:200]}")
+        audios = r.json().get("audios") or []
+        if not audios:
+            raise SarvamError("text-to-speech returned no audio")
+        return TtsResult(audios[0], codec, (time.perf_counter() - t0) * 1000)
+
+
+def hear(voice: SarvamVoice, audio: bytes, filename: str, content_type: str,
+         known_lang: str | None) -> tuple[SttResult, str | None, str | None]:
+    """Transcribe one caller turn the right way for their language.
+
+    Returns (result, caller_lang, lang_hint). The first time a regional language is heard, the
+    same audio is heard again in the mode that language needs (native script for Marathi and
+    Gujarati, translation to English for the rest). `lang_hint` is set when the transcript is
+    a translation, so replies and logs still use the caller's own language.
+    """
+    from haanji.lang.registry import NATIVE_UNDERSTANDING, from_sarvam, stt_plan
+    mode, code = stt_plan(known_lang)
+    stt = voice.transcribe(audio, filename, content_type, mode=mode, language_code=code)
+    lang = known_lang or from_sarvam(stt.language_code)
+    if lang and lang not in ("en", "hi") and known_lang is None:
+        mode, code = stt_plan(lang)
+        again = voice.transcribe(audio, filename, content_type, mode=mode, language_code=code)
+        again.ms += stt.ms
+        stt = again
+    hint = lang if lang and lang not in NATIVE_UNDERSTANDING else None
+    return stt, lang, hint
