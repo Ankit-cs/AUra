@@ -1,49 +1,25 @@
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+import sys
+from pathlib import Path
 
-app = FastAPI(title="AU Bank Multilingual Voice Agent API", version="0.1.0")
+BACKEND_DIR = Path(__file__).resolve().parent
+SRC_DIR = BACKEND_DIR / "src"
+for p in (
+    BACKEND_DIR,
+    SRC_DIR,
+    SRC_DIR / "setup",
+    SRC_DIR / "models",
+    SRC_DIR / "utils",
+    SRC_DIR / "controllers",
+    SRC_DIR / "middlewares",
+    SRC_DIR / "dao",
+):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+from src.setup import create_app  # noqa: E402
+from src.middlewares import AuditTimingMiddleware  # noqa: E402
+from src.controllers import router as core_router  # noqa: E402
 
-
-class ChatRequest(BaseModel):
-    session_id: str
-    text: str
-    language: str = "en"
-
-
-@app.get("/health")
-def health():
-    return {"status": "ok", "service": "au-voice-backend"}
-
-
-@app.post("/chat")
-def chat(req: ChatRequest):
-    return {
-        "session_id": req.session_id,
-        "language": req.language,
-        "reply": f"[SIMULATED] Received: {req.text}",
-        "move": "ANSWER",
-    }
-
-
-@app.post("/voice")
-def voice():
-    return {"status": "ready", "mode": "simulated"}
-
-
-@app.get("/ledger")
-def ledger():
-    return {"entries": [], "control_violations": 0}
-
-
-@app.get("/dashboard")
-def dashboard():
-    return {"total_calls": 0, "languages": ["en", "hi", "hinglish", "mr", "gu"]}
+app = create_app()
+app.add_middleware(AuditTimingMiddleware)
+app.include_router(core_router)
