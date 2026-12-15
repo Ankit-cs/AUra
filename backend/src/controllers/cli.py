@@ -1,0 +1,199 @@
+"""Text-mode call simulator: `haanji chat`.
+
+Type what the caller says. Commands:
+  /otp 123456   type a one-time code on the keypad (DTMF), the only way codes reach the gate
+  /sms          show the simulated SMS the caller's phone received
+  /ledger       verify the call ledger
+  /quit         hang up
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+
+from haanji.runtime import Runtime
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(prog="haanji")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    chat = sub.add_parser("chat", help="simulate a call in text mode")
+    chat.add_argument("--customer", type=int, default=0, help="index of the synthetic customer calling")
+    chat.add_argument("--unknown-caller", action="store_true", help="call from an unregistered number")
+    bench = sub.add_parser("bench", help="run HaanJi-Bench and write bench/report.md")
+    bench.add_argument("--hybrid", action="store_true",
+                       help="also score the held-out sets with the language-model fallback (needs LLM_* keys)")
+    tr = sub.add_parser("traffic", help="fill the server's ledger with demo calls for the dashboard")
+    tr.add_argument("--ledger", default=None, help="ledger file (default: the API server's ledger)")
+    bench.add_argument("--audio", action="store_true",
+                       help="audio mode: phone-band speech with noise through live hearing (needs SARVAM_API_KEY)")
+    sub.add_parser("keys", help="check that the Sarvam and language-model keys in .env work")
+    kbc = sub.add_parser("kb-check", help="validate a knowledge-base file before using it (sources, dates, numbers)")
+    kbc.add_argument("path", nargs="?", default=None)
+    ib = sub.add_parser("import-bank", help="convert AU's dummy-data Excel into the simulator's JSON and report gaps")
+    ib.add_argument("xlsx")
+    ib.add_argument("--out", default="data/synthetic/bank.json")
+    args = ap.parse_args(argv)
+    if args.cmd == "import-bank":
+        import json
+        from pathlib import Path
+
+        from haanji.bank_sim.importer import convert
+        try:
+            bank, rep = convert(args.xlsx)
+        except ValueError as err:
+            raise SystemExit(f"REJECTED: {err}") from err
+        Path(args.out).write_text(json.dumps(bank, ensure_ascii=False, indent=1))
+        print(f"wrote {args.out}: {rep['customers']} customers, {rep['transactions']} transactions")
+        print("fields not found: " + (", ".join(rep["missing"]) or "none"))
+        return
+    if args.cmd == "kb-check":
+        _kb_check(args.path)
+        return
+    from haanji.config import load_env
+    load_env()
+    if args.cmd == "traffic":
+        from haanji.api import LEDGER_PATH
+        from haanji.bench import simulate_traffic
+        from haanji.ledger import CallLedger
+        led = CallLedger(args.ledger or LEDGER_PATH)
+        print(f"{simulate_traffic(led)} demo calls written to {args.ledger or LEDGER_PATH}; open /dashboard")
+        return
+    if args.cmd == "keys":
+        _check_keys()
+        return
+    if args.cmd == "bench" and args.audio:
+        import json as _json
+        from haanji.bench_audio import run as run_audio
+        print(_json.dumps(run_audio()["summary"], indent=1, ensure_ascii=False))
+        print("report: bench/audio_report.md")
+        return
+    if args.cmd == "bench" and args.hybrid:
+        _bench_hybrid()
+    if args.cmd == "bench":
+        import json
+        import os
+        os.environ["HAANJI_NLU"] = "rules"  # the standard benchmark is deterministic and offline
+
+        from haanji.bench import run
+        print(json.dumps(run()["summary"], indent=1, ensure_ascii=False))
+        return
+
+    rt = Runtime.create()
+    customers = list(rt.bank._customers.values())
+    c = customers[args.customer % len(customers)]
+    mobile = "9000000000" if args.unknown_caller else c["mobile"]
+    print(f"[SIMULATED] Incoming call from {mobile[:2]}XXXXXX{mobile[-2:]}"
+          + ("" if args.unknown_caller else f"  (demo hint: debit card ends {c['debit_card']['last4']})"))
+    eng = rt.new_call(mobile)
+    print(f"HaanJi: {eng.greet().text}")
+    for line in sys.stdin if not sys.stdin.isatty() else iter(lambda: input("You: "), None):
+        line = line.strip()
+        if not line:
+            continue
+        if not sys.stdin.isatty():
+            print(f"You: {line}")
+        if line == "/quit":
+            eng.hangup()
+            break
+        if line == "/sms":
+            print(f"[SMS to caller] Your AU Bank one-time code is {rt.sms_outbox.get(eng.s.call_id, '-')}")
+            continue
+        if line == "/ledger":
+            print(f"[ledger] chain ok: {rt.ledger.verify()}")
+            continue
+        r = eng.keypad(line.split()[1]) if line.startswith("/otp") else eng.handle(line)
+        gate = ", ".join(f"{g['kind']}" + (f"({g['tool']})" if g["tool"] else "") for g in r.gate)
+        print(f"HaanJi [{r.move}{' | gate: ' + gate if gate else ''}]: {r.text}")
+        if r.handoff:
+            print(f"[handoff -> {r.handoff['department']}] {r.handoff['reason']}")
+        if r.end_call:
+            break
+    print(f"[call ended: {eng.outcome}] ledger chain ok: {rt.ledger.verify()[0]}")
+
+
+
+def _check_keys() -> None:
+    """Live check of each configured key. Never prints a key."""
+    import os
+
+    from haanji.dialogue.llm_nlu import LlmUnderstanding
+    from haanji.voice.sarvam import SarvamError, SarvamVoice
+
+    v = SarvamVoice()
+    if not v.enabled:
+        print("Sarvam: SARVAM_API_KEY is empty in .env -> browser voice will be used")
+    else:
+        try:
+            t = v.synthesize("Namaste, main HaanJi hoon.", "hinglish")
+            print(f"Sarvam: OK, text-to-speech answered in {t.ms:.0f} ms ({v.tts_model}, voice {v.speaker})")
+        except SarvamError as e:
+            print(f"Sarvam: FAILED - {e}")
+    llm = LlmUnderstanding()
+    if not llm.enabled:
+        print("Language model: LLM_API_KEY / LLM_MODEL empty -> rules only")
+    else:
+        p = llm("someone pinched my wallet with the plastic in it")
+        mode = os.environ.get("HAANJI_NLU", "rules")
+        if p is None:
+            print(f"Language model: FAILED - no valid answer from {llm.model} (check base URL, key and model name)")
+        else:
+            print(f"Language model: OK, {llm.model} read the test sentence as '{p.intent}' (HAANJI_NLU={mode})")
+
+
+def _bench_hybrid() -> None:
+    import statistics
+    import time
+    from pathlib import Path
+
+    import yaml
+
+    from haanji.dialogue.llm_nlu import LlmUnderstanding
+    from haanji.dialogue.nlu import parse
+
+    llm = LlmUnderstanding()
+    if not llm.enabled:
+        print("Set LLM_API_KEY and LLM_MODEL in .env first.")
+        return
+    bench = Path(__file__).resolve().parents[2] / "bench"
+    for name in ("heldout_cases.yaml", "heldout_b_cases.yaml"):
+        cases = yaml.safe_load((bench / name).read_text())
+        rules = hybrid = wrong = 0
+        times = []
+        for c in cases:
+            p = parse(c["text"])
+            rules += p.intent == c["intent"]
+            if p.intent == "unknown":
+                time.sleep(0.4)  # stay under free-tier rate limits
+                t0 = time.perf_counter()
+                alt = llm(c["text"])
+                times.append((time.perf_counter() - t0) * 1000)
+                p = alt or p
+            hybrid += p.intent == c["intent"]
+            wrong += p.intent not in (c["intent"], "unknown")
+            if p.intent != c["intent"]:
+                print(f"   miss [{c['lang']}] {c['text']!r}: expected {c['intent']}, got {p.intent}")
+        n = len(cases)
+        lat = f", model p50 {statistics.median(times):.0f} ms / max {max(times):.0f} ms" if times else ""
+        print(f"{name}: rules {rules}/{n} ({rules / n:.0%}) -> hybrid {hybrid}/{n} ({hybrid / n:.0%}), "
+              f"wrong intents {wrong}{lat}")
+
+
+if __name__ == "__main__":
+    main()
+
+
+def _kb_check(path: str | None) -> None:
+    from collections import Counter
+    from pathlib import Path
+
+    from haanji.kb import KnowledgeBase
+    from haanji.kb.store import CATEGORIES, KBError
+    try:
+        kb = KnowledgeBase(Path(path)) if path else KnowledgeBase()
+    except KBError as err:
+        raise SystemExit(f"REJECTED: {err}") from err
+    by_cat = Counter(c["category"] for c in kb.cards)
+    print(f"OK: {len(kb.cards)} cards, status {kb.meta.get('status', '-')}, effective {kb.meta.get('effective_date', '-')}")
+    for cat in sorted(CATEGORIES):
+        print(f"  {cat:14} {by_cat.get(cat, 0):3}" + ("   <- no cards" if not by_cat.get(cat) else ""))
