@@ -33,6 +33,9 @@ _add(6, "chhe", "chhah", "chah", "chheh", "che", "chhai", "chhey")
 _add(7, "saat", "sat")
 _add(8, "aath", "ath")
 _add(9, "nau", "nao", "nav")
+# Punjabi in Roman script (as speech-to-text writes it on a phone line)
+_add(1, "ikk", "ik"); _add(3, "tinn", "trai"); _add(5, "panj", "punj"); _add(7, "satt"); _add(8, "atth")
+_add(9, "nauh")
 # Gujarati / Marathi in Roman script
 _add(2, "be", "don"); _add(3, "tran", "tran"); _add(5, "paanch"); _add(6, "chha", "saha"); _add(9, "nava", "nau")
 # Devanagari: Hindi and Marathi
@@ -47,7 +50,7 @@ _MULT = {"double": 2, "triple": 3, "dabal": 2, "dubble": 2, "डबल": 2, "ट
 _INDIC = r"ऀ-෿"
 _TOKEN = re.compile(rf"[\w{_INDIC}]+|[^\w{_INDIC}]+")
 _GLUE = re.compile(r"^[\s,.\-]*$")       # what may sit between digits in one run
-_AMBIGUOUS_ALONE = {"o", "oh", "sat", "tin", "be", "che", "do", "don", "nav", "ath", "pach"}
+_AMBIGUOUS_ALONE = {"o", "oh", "sat", "tin", "be", "che", "do", "don", "nav", "ath", "pach", "ik"}
 
 
 def native_to_ascii(text: str) -> str:
@@ -70,6 +73,10 @@ def normalize_spoken_digits(text: str) -> str:
     out: list[str] = []
     i = 0
     while i < len(toks):
+        if _GLUE.match(toks[i]):             # spaces before a run stay: "E one two three" -> "E 123", not "E123"
+            out.append(toks[i])
+            i += 1
+            continue
         run, j, words_in_run, pending_mult = "", i, 0, 1
         last_end = i
         while j < len(toks):

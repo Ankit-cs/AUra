@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-LANG_DIR = Path(__file__).resolve().parents[3] / "data" / "lang"
+LANG_DIR = Path(__file__).resolve().parents[4] / "data" / "lang"
 
 
 @lru_cache(maxsize=1)
@@ -19,6 +19,8 @@ def load_packs(lang_dir: Path = LANG_DIR) -> dict[str, dict]:
     packs = {}
     for f in sorted(lang_dir.glob("*.yaml")):
         doc = yaml.safe_load(f.read_text(encoding="utf-8"))
+        if "meta" not in doc:      # backchannels.yaml and other data files that are not reply packs
+            continue
         packs[doc["meta"]["language"]] = doc
     return packs
 
