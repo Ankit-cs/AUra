@@ -7,11 +7,55 @@ in the ledger is already redacted, so nothing here exposes account data.
 """
 from __future__ import annotations
 
+import os
 import statistics
 from collections import Counter, defaultdict
 
 FRICTION_CLARIFY = 3   # clarifications in one call that count as friction
 FRICTION_TURNS = 8     # caller turns in one call that count as friction
+
+
+# Sarvam's published production targets (docs.sarvam.ai, LiveKit best practices): (good, acceptable) in ms.
+# stt = transcription delay, tts = time to first synthesised audio (here the whole first sentence, so stricter than
+# "first byte"), first_audio_ms = turn latency on the streaming path.
+LATENCY_TARGETS = {"stt": ("p95", 400, 700), "tts": ("p95", 350, 600),
+                   "first_audio_ms": ("p50", 900, 1400)}
+TURN_P95_TARGET = (1800, 2500)
+
+
+def latency_status(lat: dict) -> dict:
+    """good / acceptable / over for each measured stage against Sarvam's targets; absent when nothing was measured.
+    Percentiles only, never averages."""
+    out = {}
+    for k, (q, good, ok) in LATENCY_TARGETS.items():
+        row = lat.get(k)
+        if row and row.get(q) is not None:
+            v = row[q]
+            out[k] = {"metric": q, "value": v, "good": good, "acceptable": ok,
+                      "status": "good" if v < good else "acceptable" if v < ok else "over"}
+    fa = lat.get("first_audio_ms")
+    if fa and fa.get("p95") is not None:
+        good, ok = TURN_P95_TARGET
+        out["first_audio_ms_p95"] = {"metric": "p95", "value": fa["p95"], "good": good, "acceptable": ok,
+                                     "status": "good" if fa["p95"] < good else "acceptable" if fa["p95"] < ok else "over"}
+    return out
+
+
+TURN_METRICS = ("backchannel_ignored", "echo_dropped", "barge_in_server_ms", "false_interruption", "turn_held",
+                "stt_reconnect", "stt_error", "caller_away")
+
+
+def turn_taking(counts: Counter) -> dict:
+    """Counts of what the turn manager did, and the false-interruption rate: a stop that was not a real interruption,
+    out of all stops (Sarvam's targets: under 2% good, under 5% acceptable)."""
+    stops = counts["barge_in_server_ms"] + counts["false_interruption"]
+    rate = _pct(counts["false_interruption"], stops) if stops else None
+    return {"interruptions_handled": counts["barge_in_server_ms"], "backchannels_ignored": counts["backchannel_ignored"],
+            "echo_dropped": counts["echo_dropped"], "false_interruptions": counts["false_interruption"],
+            "false_interruption_pct": rate,
+            "false_interruption_status": None if rate is None else "good" if rate < 2 else "acceptable" if rate < 5 else "over",
+            "unfinished_sentences_held": counts["turn_held"], "speech_reconnects": counts["stt_reconnect"],
+            "speech_errors": counts["stt_error"], "callers_away": counts["caller_away"]}
 
 
 def _pct(a: int, b: int) -> float:
@@ -25,12 +69,74 @@ def _p(values: list[float], q: float) -> float | None:
     return round(v[int(q * (len(v) - 1))], 1)
 
 
+# How each kind of model call reports its outcome, mapped to one vocabulary: ok, rejected, timeout.
+_OK = {"accepted", "adopted", "kept_rules", "selected", "none"}
+_TIMEOUT = {"timeout", "no_answer"}
+
+
+def _llm_kind(p: dict) -> str:
+    return {"understand": "understand", "phrase": "phrase", "kb_select": "select"}.get(p.get("kind", ""), "other")
+
+
+def _llm_verdict(p: dict) -> str:
+    v = p.get("verdict") or p.get("outcome") or ""
+    return "ok" if v in _OK else "timeout" if v in _TIMEOUT else "rejected"
+
+
+def _llm_changed(p: dict) -> bool:
+    if "changed" in p:
+        return bool(p["changed"])
+    if p.get("kind") == "phrase":
+        return p.get("verdict") == "accepted"
+    if p.get("kind") == "kb_select":     # the model's card differs from what lexical search would have answered
+        lex = (p.get("lexical") or [[None]])[0][0] if p.get("lexical") else None
+        return p.get("outcome") in ("selected", "none") and p.get("chosen") != lex
+    return False
+
+
+def ai_usage(events: list[dict], price_per_1k_inr: float = 0.0) -> dict:
+    """What the model did: calls, how often it changed the result, guard rejections by reason, time added and cost.
+    Cost is tokens x a configured price (docs/ops.md); calls whose provider reported no usage are counted but not priced."""
+    llm = [e for e in events if e["event"] == "llm_turn" and e["call_id"] != "-"]
+    turns = Counter(e["call_id"] for e in events if e["event"] == "turn" and e["payload"].get("role") == "caller")
+    by_kind: dict[str, dict] = defaultdict(lambda: {"calls": 0, "ok": 0, "rejected": 0, "timeout": 0, "changed": 0, "ms": [], "tokens": 0})
+    reasons: Counter = Counter()
+    for e in llm:
+        p = e["payload"]
+        k = by_kind[_llm_kind(p)]
+        v = _llm_verdict(p)
+        k["calls"] += 1
+        k[v] += 1
+        k["changed"] += _llm_changed(p)
+        if p.get("ms") is not None:
+            k["ms"].append(float(p["ms"]))
+        k["tokens"] += int(p.get("tokens") or 0)
+        if v == "rejected":
+            reasons[(p.get("reason") or p.get("outcome") or "unknown").split(":")[0][:40]] += 1
+    calls_with = {e["call_id"] for e in llm}
+    total = len(llm)
+    tokens = sum(k["tokens"] for k in by_kind.values())
+    return {
+        "llm_calls": total, "calls_using_llm": len(calls_with),
+        "llm_calls_per_call": round(total / len(turns), 2) if turns else 0.0,
+        "pct_calls_using_llm": _pct(len(calls_with & set(turns)), len(turns)),
+        "rejection_rate_pct": _pct(sum(k["rejected"] for k in by_kind.values()), total),
+        "rejections_by_reason": dict(reasons.most_common()),
+        "by_kind": {n: {"calls": k["calls"], "ok": k["ok"], "rejected": k["rejected"], "timeout": k["timeout"],
+                        "changed": k["changed"], "ms_p50": _p(k["ms"], 0.5), "ms_p95": _p(k["ms"], 0.95), "tokens": k["tokens"]}
+                    for n, k in by_kind.items()},
+        "tokens": tokens,
+        "est_inr_per_call": round(tokens / 1000 * price_per_1k_inr / len(turns), 4) if turns and price_per_1k_inr else None,
+    }
+
+
 def compute(events: list[dict]) -> dict:
     calls: dict[str, dict] = defaultdict(lambda: {
         "intents": [], "langs": Counter(), "clarify": 0, "caller_turns": 0, "outcome": "open",
         "handoff": None, "actions": 0, "denied": 0, "security": 0, "verify_fail": 0})
     unresolved, lat, barge, barge_srv, fillers = [], defaultdict(list), [], [], 0
     security = Counter()
+    turn_metrics: Counter = Counter()
     for e in events:
         p, cid, ev = e["payload"], e["call_id"], e["event"]
         if cid == "-":
@@ -67,6 +173,8 @@ def compute(events: list[dict]) -> dict:
             barge_srv.append(float(p["value"]))
         elif ev == "voice_metric" and p.get("name") == "filler_played":
             fillers += 1
+        if ev == "voice_metric" and p.get("name") in TURN_METRICS:
+            turn_metrics[p["name"]] += 1
 
     calls = {k: v for k, v in calls.items() if v["caller_turns"]}
     n = len(calls)
@@ -110,7 +218,10 @@ def compute(events: list[dict]) -> dict:
                      "gate_denials": sum(c["denied"] for c in calls.values()),
                      "calls_with_failed_verification": sum(bool(c["verify_fail"]) for c in calls.values())},
         "latency_ms": {k: {"p50": _p(v, 0.5), "p95": _p(v, 0.95), "n": len(v)} for k, v in lat.items()},
+        "latency_vs_targets": latency_status({k: {"p50": _p(v, 0.5), "p95": _p(v, 0.95)} for k, v in lat.items()}),
         "barge_in_stop_ms": {"p50": _p(barge, 0.5), "p95": _p(barge, 0.95), "n": len(barge)},
         "barge_in_server_ms": {"p50": _p(barge_srv, 0.5), "p95": _p(barge_srv, 0.95), "n": len(barge_srv)},
         "fillers_played": fillers,
+        "turn_taking": turn_taking(turn_metrics),
+        "ai": ai_usage(events, float(os.environ.get("LLM_PRICE_INR_PER_1K_TOKENS", "0") or 0)),
     }

@@ -12,12 +12,13 @@ from __future__ import annotations
 import copy
 import itertools
 import json
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
 SOURCE = "SIMULATED_CBS"
-DEFAULT_DATA = Path(__file__).resolve().parents[3] / "data" / "synthetic" / "bank.json"
+DEFAULT_DATA = Path(__file__).resolve().parents[4] / "data" / "synthetic" / "bank.json"
 
 CHANNELS = ("ecom", "pos", "atm")
 BLOCK_MODES = ("temporary", "permanent")
@@ -40,17 +41,25 @@ class BankError(Exception):
 
 class SimulatedCoreBanking:
     def __init__(self, data: dict):
+        # The date the data is treated as current (AU's sheet: due dates on both sides of any real
+        # date). None for the synthetic set, which keeps its own relative dates.
+        self.as_of: str | None = (data.get("_meta") or {}).get("as_of")
         self._customers = {c["cif_id"]: c for c in copy.deepcopy(data["customers"])}
         self._by_mobile = {c["mobile"]: c["cif_id"] for c in self._customers.values()}
         self._txns: dict[str, list[dict]] = {}
         for t in data["transactions"]:
+            if self.as_of and t.get("date") and t["date"] > self.as_of:
+                continue  # rows dated after "today" have not happened yet
             self._txns.setdefault(t["account_number"], []).append(t)
         self._ref = itertools.count(88213)
         self.fail_next_action = False  # test hook: simulate a backend failure
 
     @classmethod
-    def load(cls, path: Path = DEFAULT_DATA) -> "SimulatedCoreBanking":
-        if not path.exists():
+    def load(cls, path: Path | None = None) -> "SimulatedCoreBanking":
+        """HAANJI_BANK_DATA points at another data file (AU's imported package lives in the
+        gitignored data/private/ folder); without it the synthetic look-alike is used."""
+        path = path or Path(os.environ.get("HAANJI_BANK_DATA") or DEFAULT_DATA)
+        if not path.exists() and path == DEFAULT_DATA:
             from .synthetic import write
             write(path)
         return cls(json.loads(path.read_text()))
@@ -77,15 +86,15 @@ class SimulatedCoreBanking:
     def credit_card(self, cif: str) -> dict | None:
         return copy.deepcopy(self.customer(cif)["credit_card"])
 
-    def debit_card(self, cif: str) -> dict:
+    def debit_card(self, cif: str) -> dict | None:
         return copy.deepcopy(self.customer(cif)["debit_card"])
 
-    def transactions(self, cif: str, account_number: str, n: int = 5) -> list[dict]:
+    def transactions(self, cif: str, account_number: str, n: int | None = 5) -> list[dict]:
         owned = {a["account_number"] for a in self.customer(cif)["savings_accounts"]}
         if account_number not in owned:
             raise BankError("account does not belong to customer")
         rows = sorted(self._txns.get(account_number, []), key=lambda t: t["date"], reverse=True)
-        return copy.deepcopy(rows[:n])
+        return copy.deepcopy(rows if n is None else rows[:n])
 
     # ---- actions -------------------------------------------------------
     def _card(self, cif: str, kind: str, last4: str) -> dict:
