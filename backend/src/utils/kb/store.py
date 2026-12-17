@@ -7,6 +7,7 @@ it doesn't know and offers a transfer instead of guessing.
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -14,7 +15,8 @@ from pathlib import Path
 
 import yaml
 
-DEFAULT_KB = Path(__file__).resolve().parents[3] / "data" / "kb" / "sample_fact_cards.yaml"
+SAMPLE_KB = Path(__file__).resolve().parents[4] / "data" / "kb" / "sample_fact_cards.yaml"
+DEFAULT_KB = SAMPLE_KB  # kept for older imports
 MIN_SCORE = 0.55
 _STOP = {"a", "an", "the", "is", "what", "of", "for", "to", "in", "on", "ka", "ki", "ke", "kya", "hai", "me", "mein", "my", "i"}
 
@@ -40,6 +42,7 @@ def _norm(text: str) -> str:
 def _tenure_months(query: str) -> int | None:
     q = _norm(query)
     for w, n in _WORD_NUM.items():
+        w = w.translate(_VOWEL_FOLD)  # the query is folded (तीन -> तिन), so the word must be too
         q = re.sub(rf"(?<![\w\u0900-\u0DFF]){w}(?=\s+({_YEAR}))", str(n), q)
     m = _TENURE.search(q)
     if not m:
@@ -96,6 +99,10 @@ def validate(cards: list[dict], effective_date: str | None = None) -> None:
             raise KBError(f"{cid}: no effective date")
         allowed = " ".join(card_values(c))
         for lang, text in c["say"].items():
+            try:
+                KnowledgeBase.render(c, lang)
+            except (KeyError, ValueError, IndexError, AttributeError, TypeError) as exc:
+                raise KBError(f"{cid}/{lang}: invalid answer template") from exc
             if lang in _REQUIRED_LANGS or lang in c["say"]:
                 bare = re.sub(r"\{\w+\}", "", text).translate(_NATIVE)
                 for d in _DIGITS.findall(bare):
@@ -106,17 +113,43 @@ def validate(cards: list[dict], effective_date: str | None = None) -> None:
             raise KBError(f"{cid}: no sentence for {missing}")
 
 
+_LOAN_TYPES = {
+    "gold": "गोल्ड", "personal": "पर्सनल", "car": "कार", "home": "होम", "business": "बिज़नेस",
+    "education": "एजुकेशन", "consumer durable": "कंज्यूमर ड्यूरेबल",
+}
+
+
+def _product_cards(query: str, cards: list[dict]) -> list[dict]:
+    """A shared phrase like 'loan eligibility' cannot establish a different product."""
+    q = f" {_norm(query)} "
+    for name, hindi in _LOAN_TYPES.items():
+        terms = (f" {name} loan ", f" {_norm(hindi)} लोन ")
+        if any(term in q for term in terms):
+            prefix = name.replace(" ", "_") + "_loan"
+            return [c for c in cards if c["id"].startswith(prefix) or any(
+                term in f" {_norm(alias)} " for alias in c["aliases"] for term in terms
+            )]
+    return cards
+
+
 class KnowledgeBase:
-    def __init__(self, path: Path = DEFAULT_KB):
-        doc = yaml.safe_load(path.read_text())
+    def __init__(self, path: Path | str | None = None):
+        """path, else HAANJI_KB (e.g. AU's cards in data/private/), else the sample cards."""
+        self.path = Path(path or os.environ.get("HAANJI_KB") or SAMPLE_KB)
+        doc = yaml.safe_load(self.path.read_text())
         self.meta = doc.get("meta", {})
         self.cards: list[dict] = doc["cards"]
         self._merge_regional()
         validate(self.cards, self.meta.get("effective_date"))
 
     def _merge_regional(self) -> None:
-        """Add each regional pack's aliases and spoken text to the matching cards."""
+        """Add each regional pack's aliases and spoken text to the matching cards.
+
+        A pack's sentences were written against the sample cards' values, so a knowledge base
+        with other values sets meta.regional_say: false and keeps only the pack's aliases (or
+        carries its own mr/gu sentences)."""
         from haanji.lang.packs import load_packs
+        take_say = self.meta.get("regional_say", True)
         by_id = {c["id"]: c for c in self.cards}
         for code, pack in load_packs().items():
             for card_id, extra in (pack.get("kb") or {}).items():
@@ -124,19 +157,22 @@ class KnowledgeBase:
                 if card is None:
                     continue
                 card["aliases"] = list(card["aliases"]) + list(extra.get("aliases", []))
-                card["say"] = {**card["say"], code: extra["say"]}
+                if take_say and code not in card["say"]:
+                    card["say"] = {**card["say"], code: extra["say"]}
 
     def search(self, query: str, k: int = 3) -> list[Hit]:
         q = _norm(query)
         q_tokens = set(q.split())
+        # Keep exact aliases, but also match product and attribute across possessives.
+        compact = " ".join(t for t in q.split() if t not in {"ka", "ki", "ke", "का", "के", "कि"})
         tenure = _tenure_months(query)
         senior = any(w.translate(_VOWEL_FOLD) in q for w in _SENIOR)
         hits = []
-        for card in self.cards:
+        for card in _product_cards(query, self.cards):
             best = 0.0
             for alias in card["aliases"]:
                 a = _norm(alias)
-                if a and f" {a} " in f" {q} ":  # whole words: "rd" must not match inside "card"
+                if a and (f" {a} " in f" {q} " or f" {a} " in f" {compact} "):  # whole words: "rd" must not match inside "card"
                     s = 1.0 + len(a) / 200
                 else:
                     a_tokens = set(a.split())
@@ -147,8 +183,16 @@ class KnowledgeBase:
                                  for i in range(0, max(1, len(q) - len(a) + 1), 2)), default=0)
                     s = max(overlap * 0.9, fuzzy * 0.85)
                 best = max(best, s)
-            if "tenure_months" in card and tenure is not None:
-                best += 0.3 if card["tenure_months"] == tenure else -0.3
+            in_band = tenure is not None and (card.get("tenure_months") == tenure or any(
+                lo <= tenure <= hi for lo, hi in card.get("tenure_bands", ())))  # "40 months" is in the 37-45 band
+            if in_band and re.search(
+                r"\bfd\b|\bfixed deposit\b|एफडि|\bdeposit options\b", q
+            ) and not re.search(r"premature|penalty|तोड़|overdraft|recurring", q):
+                best = max(best, 1.0)
+            if ("tenure_months" in card or "tenure_bands" in card) and tenure is not None:
+                best += 0.3 if in_band else -0.3
+            elif tenure is not None and card["category"] == "deposits":
+                best -= 0.1  # "FD options for three years": the 3-year rate, not the general FD card
             if card.get("audience") == "senior_citizen":
                 best += 0.3 if senior else -0.2
             elif card.get("audience") == "general" and senior:
@@ -156,6 +200,14 @@ class KnowledgeBase:
             hits.append(Hit(card, round(best, 3)))
         hits.sort(key=lambda h: h.score, reverse=True)
         return [h for h in hits[:k] if h.score >= MIN_SCORE]
+
+    def index_for(self, question: str, cards: list[dict] | None = None, limit: int = 80) -> list[dict]:
+        """The cards a selector is shown. A small knowledge base is shown whole, so a bad keyword match cannot hide the
+        right card; a large one is cut to the lexical shortlist."""
+        cards = _product_cards(question, self.cards if cards is None else cards)
+        if len(cards) <= limit:
+            return cards
+        return [h.card for h in self.search(question, k=12)]
 
     def by_id(self, card_id: str) -> dict:
         return next(c for c in self.cards if c["id"] == card_id)
@@ -167,9 +219,31 @@ class KnowledgeBase:
     def render(card: dict, lang: str) -> str:
         say, v = card["say"], card["value"]
         fields = {**v, "value": v} if isinstance(v, dict) else {"value": v}
-        return (say.get(lang) or say["en"]).format(**fields)
+        # Marathi and Gujarati callers get Hindi before English when a card has no sentence of their own
+        text = say.get(lang) or (say.get("hi") if lang in ("mr", "gu") else None) or say["en"]
+        return text.format(**fields)
 
     @staticmethod
     def citation(card: dict) -> str:
         src = card["source"]
         return f'{src["doc"]} — {src["section"]}'
+
+    def _get_hybrid(self):
+        if not hasattr(self, "_hybrid"):
+            from haanji.kb.semantic import HybridKBRetriever, file_sha256
+            self._hybrid = HybridKBRetriever(self.cards, source_hash=file_sha256(self.path))
+        return self._hybrid
+
+    def search_hybrid(self, question: str, k: int = 3) -> list[Hit]:
+        """Hybrid lexical + semantic/BM25 search with optional FastEmbed dense + cross-encoder rerank."""
+        lexical = self.search(question, k=k)
+        if lexical:
+            return lexical
+        scored = self._get_hybrid().search(question, top_k=k)
+        out: list[Hit] = []
+        for s in scored:
+            try:
+                out.append(Hit(self.by_id(s.card_id), s.score))
+            except StopIteration:
+                continue
+        return out
