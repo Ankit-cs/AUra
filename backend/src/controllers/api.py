@@ -8,7 +8,9 @@ import base64
 import contextlib
 import hmac
 import json
+import logging
 import os
+import re
 import threading
 from dataclasses import asdict
 from pathlib import Path
@@ -24,21 +26,131 @@ from haanji.dialogue.engine import CallEngine, Reply
 from haanji.config import load_env
 from haanji.runtime import Runtime
 from haanji.state import StateError, dump as dump_state, load as load_state
+from haanji.voice.ambient_mixer import AmbientMixer
 from haanji.voice.chunking import first_and_rest
+from haanji.voice.piper_tts import PiperVoice
 from haanji.voice.sarvam import SarvamError, SarvamVoice, hear
+from haanji.voice.tts_stream import for_call
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+log = logging.getLogger("haanji")
 _DEFAULT_LEDGER = "/tmp/haanji_ledger.sqlite" if os.environ.get("VERCEL") else str(Path(__file__).resolve().parents[2] / "haanji_ledger.sqlite")
 LEDGER_PATH = os.environ.get("HAANJI_LEDGER", _DEFAULT_LEDGER)
+# A shared PostgreSQL ledger, so every serverless instance writes to one chain and the dashboard and desk see every
+# call. Vercel's Neon integration sets DATABASE_URL; HAANJI_DATABASE_URL wins when both are set.
+DATABASE_URL = next((os.environ[k] for k in ("HAANJI_DATABASE_URL", "DATABASE_URL", "POSTGRES_URL")
+                     if os.environ.get(k, "").startswith(("postgres://", "postgresql://"))), None)
 
 app = FastAPI(title="HaanJi", version="0.1.0",
               description="Multilingual inbound voice agent. Core banking is SIMULATED.")
-rt = Runtime.create(LEDGER_PATH)
+
+
+def _runtime(database_url: str | None = DATABASE_URL, ledger_path: str = LEDGER_PATH) -> Runtime:
+    if database_url:
+        try:
+            return Runtime.create(database_url)
+        except Exception as err:     # an unreachable database must never take the call line down
+            # the error text names the failing statement, never the connection string
+            log.warning("shared ledger unavailable, using the local file: %s: %s", type(err).__name__,
+                        str(err).splitlines()[0][:200] if str(err) else "")
+    return Runtime.create(ledger_path)
+
+
+rt = _runtime()
+
+
+@app.middleware("http")
+async def _one_ledger_write_per_request(request: Request, call_next):
+    """With the shared database, a request's ledger events go out in one write when it ends, not one per event."""
+    from starlette.concurrency import run_in_threadpool
+    rt.ledger.begin_batch()
+    try:
+        return await call_next(request)
+    finally:
+        try:
+            await run_in_threadpool(rt.ledger.end_batch)
+        except Exception as err:          # held rows stay queued for the next write; the caller's reply is unaffected
+            log.warning("ledger write deferred: %s", type(err).__name__)
 load_env()
 calls: dict[str, CallEngine] = {}
 voice = SarvamVoice()
+piper = PiperVoice()
+ambient_mixer = AmbientMixer()
 call_langs: dict[str, str] = {}  # call_id -> caller language once the speech model has heard it
 _lock = threading.Lock()
+call_seen: dict[str, float] = {}                # call_id -> last time anything touched it
+call_locks: dict[str, threading.Lock] = {}      # one lock per call: a long turn on one call never blocks another
+ENDED_KEEP_S, IDLE_KEEP_S = 300.0, 1800.0
+WS_MAX_PER_IP, WS_PER_MINUTE = 4, 10
+_ws_open: dict[str, int] = {}
+_ws_hits: dict[str, list[float]] = {}
+
+
+_turn_model_cache: list = []
+
+
+def _turn_model():
+    """The optional Smart Turn model (HAANJI_SMART_TURN=1), loaded once. A model that cannot load means no model, never a failed call."""
+    if not _turn_model_cache:
+        try:
+            from haanji.voice.turns import load_smart_turn
+            _turn_model_cache.append(load_smart_turn())
+        except Exception as err:  # noqa: BLE001 - missing package, bad checksum, no network
+            print(f"[smart-turn] not loaded: {err}")
+            _turn_model_cache.append(None)
+    return _turn_model_cache[0]
+
+
+def call_lock(call_id: str) -> threading.Lock:
+    with _lock:
+        return call_locks.setdefault(call_id, threading.Lock())
+
+
+def evict_calls(now: float | None = None) -> list[str]:
+    """Drop calls that ended more than 5 minutes ago or sat idle for 30; each is hung up first so the ledger closes it."""
+    now = time.time() if now is None else now
+    dropped = []
+    with _lock:
+        for cid, e in list(calls.items()):
+            seen = call_seen.setdefault(cid, now)
+            if (e.ended and now - seen > ENDED_KEEP_S) or now - seen > IDLE_KEEP_S:
+                e.hangup()
+                for table in (calls, call_seen, call_locks, call_langs):
+                    table.pop(cid, None)
+                dropped.append(cid)
+    return dropped
+
+
+def ws_admit(ip: str, now: float | None = None) -> bool:
+    """Per-IP limit on stream sockets: at most 4 open at once and 10 new ones a minute."""
+    now = time.time() if now is None else now
+    with _lock:
+        recent = [t for t in _ws_hits.get(ip, []) if now - t < 60]
+        if _ws_open.get(ip, 0) >= WS_MAX_PER_IP or len(recent) >= WS_PER_MINUTE:
+            return False
+        _ws_hits[ip] = recent + [now]
+        _ws_open[ip] = _ws_open.get(ip, 0) + 1
+    return True
+
+
+def ws_release(ip: str) -> None:
+    with _lock:
+        _ws_open[ip] = max(0, _ws_open.get(ip, 1) - 1)
+
+
+def _ws_ip(ws) -> str:
+    return (ws.headers.get("x-forwarded-for") or (ws.client.host if ws.client else "?")).split(",")[0].strip()
+
+
+@app.on_event("startup")
+async def _start_eviction():
+    import asyncio
+
+    async def loop():
+        while True:
+            await asyncio.sleep(60)
+            evict_calls()
+    asyncio.create_task(loop())
 
 
 class StartCall(BaseModel):
@@ -51,33 +163,43 @@ class Say(BaseModel):
 
 
 class Keypad(BaseModel):
-    digits: str = Field(..., pattern=r"^\d{4,8}$")
+    digits: str = Field(..., pattern=r"^\d{1,8}$")
 
 
 def _reply(e: CallEngine, r: Reply) -> dict:
+    from haanji.dialogue.memory import summarize_call
     cid = e.s.call_id
+    mem = summarize_call(e.history, tier=int(e.s.tier), lang=e.lang, awaiting=e.awaiting, outcome=e.outcome)
     return {**asdict(r), "call_id": cid, "tier": int(e.s.tier), "awaiting": e.awaiting,
             "ended": e.ended, "outcome": e.outcome, "source": "SIMULATED_CBS",
+            "memory": mem.model_dump(),
             # encrypted snapshot of the call, so any server instance can take the next turn
             "state": dump_state(rt, e, {"lang": call_langs.get(cid)})}
 
 
 MAX_TURNS = 60
+AWAY_WEB_S, AWAY_PHONE_S = 15.0, 20.0     # quiet this long: "are you there?" (see watch_caller)
 
 
 def _call(call_id: str, state: str | None = None) -> CallEngine:
     e = calls.get(call_id)
-    if not e and state:
+    if state:
+        # On serverless hosting this instance may hold an older copy of the call than the snapshot
+        # the browser sends back. The snapshot wins when it has more turns; an equal or newer copy in
+        # memory (for example a streaming call running on this instance) is kept.
         try:
-            e, extra = load_state(rt, state, call_id)
+            sent, extra = load_state(rt, state, call_id)
         except StateError as err:
             raise HTTPException(409, str(err)) from err
-        with _lock:
-            calls[call_id] = e
-            if extra.get("lang"):
-                call_langs[call_id] = extra["lang"]
+        if e is None or len(sent.history) > len(e.history):
+            e = sent
+            with _lock:
+                calls[call_id] = e
+                if extra.get("lang"):
+                    call_langs[call_id] = extra["lang"]
     if not e:
         raise HTTPException(404, "unknown call")
+    call_seen[call_id] = time.time()
     if len(e.history) > MAX_TURNS:
         raise HTTPException(429, "this demo call is too long; please start a new one")
     return e
@@ -100,8 +222,12 @@ def _limit(request: Request, per_minute: int = 40) -> None:
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "ledger_chain_ok": rt.ledger.verify()[0], "ledger_encrypted": rt.ledger.encrypted,
-            "core_banking": "SIMULATED"}
+    try:
+        chain_ok = rt.ledger.verify()[0]
+    except Exception:
+        chain_ok = False
+    return {"ok": True, "ledger_chain_ok": chain_ok, "ledger_encrypted": rt.ledger.encrypted,
+            "ledger_store": rt.ledger.backend, "core_banking": "SIMULATED"}
 
 
 @app.get("/api/demo/customers")
@@ -111,7 +237,8 @@ def demo_customers(limit: int = 12):
     for i, c in enumerate(list(rt.bank._customers.values())[:limit]):
         out.append({"index": i, "first_name": c["name"].split()[0], "mobile_masked": c["mobile"][:2] + "XXXXXX" + c["mobile"][-2:],
                     "accounts": len(c["savings_accounts"]), "has_fd": bool(c["fd"]), "has_loan": bool(c["loan"]),
-                    "has_credit_card": bool(c["credit_card"]), "debit_card_last4_hint": c["debit_card"]["last4"]})
+                    "has_credit_card": bool(c["credit_card"]), "debit_card_last4_hint": (c["debit_card"] or {}).get("last4")
+                    or c["savings_accounts"][0]["account_number"][-4:]})
     return out
 
 
@@ -129,14 +256,14 @@ def start_call(body: StartCall):
 @app.post("/api/calls/{call_id}/say")
 def say(call_id: str, body: Say, x_haanji_state: str | None = Header(None)):
     e = _call(call_id, x_haanji_state)
-    with _lock:
+    with call_lock(call_id):
         return _reply(e, e.handle(body.text))
 
 
 @app.post("/api/calls/{call_id}/keypad")
 def keypad(call_id: str, body: Keypad, x_haanji_state: str | None = Header(None)):
     e = _call(call_id, x_haanji_state)
-    with _lock:
+    with call_lock(call_id):
         return _reply(e, e.keypad(body.digits))
 
 
@@ -151,15 +278,24 @@ def sms(call_id: str, x_haanji_state: str | None = Header(None)):
 @app.post("/api/calls/{call_id}/hangup")
 def hangup(call_id: str, x_haanji_state: str | None = Header(None)):
     e = _call(call_id, x_haanji_state)
-    with _lock:
+    with call_lock(call_id):
         e.hangup()
     return {"ended": True, "outcome": e.outcome}
 
 
 @app.get("/api/voice/status")
 def voice_status():
-    return {"server_voice": voice.enabled, "streaming": voice.enabled and not os.environ.get("VERCEL"), "stt_model": voice.stt_model, "tts_model": voice.tts_model,
-            "speaker": voice.speaker, "fallback": "browser Web Speech API"}
+    return {
+        "server_voice": voice.enabled or piper.enabled,
+        "piper_tts": piper.enabled,
+        "streaming": voice.enabled and not os.environ.get("VERCEL"),
+        "gemini_live": bool(os.environ.get("GEMINI_API_KEY")),
+        "stt_model": voice.stt_model,
+        "tts_model": voice.tts_model if voice.enabled else ("piper-onnx" if piper.enabled else "browser"),
+        "speaker": voice.speaker,
+        "ambient_presets": ["none", "office", "call_center"],
+        "fallback": "browser Web Speech API",
+    }
 
 
 @app.post("/api/calls/{call_id}/speak")
@@ -183,7 +319,7 @@ def speak_turn(request: Request, call_id: str, audio: UploadFile = File(...),
     if not stt.transcript.strip():
         return {"heard": "", "empty": True}
     t0 = time.perf_counter()
-    with _lock:
+    with call_lock(call_id):
         r = e.handle(stt.transcript, lang_hint=lang_hint)
     engine_ms = (time.perf_counter() - t0) * 1000
     out = _reply(e, r)
@@ -209,42 +345,81 @@ async def stream_call(ws: WebSocket, call_id: str):
     (heard, reply, audio, stop, ended). Needs a long-lived server, not a serverless function."""
     import asyncio
 
-    from haanji.voice.stream import SarvamRealtimeStt, StreamSession, pump
+    from haanji.voice.stream import VAD_WEB, SarvamRealtimeStt, StreamSession, SttSupervisor, watch_caller
     await ws.accept()
+    ip = _ws_ip(ws)
+    if not ws_admit(ip):
+        await ws.close(code=4429)
+        return
+    try:
+        await _stream(ws, call_id)
+    finally:
+        ws_release(ip)
+
+
+async def _stream(ws: WebSocket, call_id: str):
+    import asyncio
+
+    from haanji.voice.stream import VAD_WEB, SarvamRealtimeStt, StreamSession, SttSupervisor, watch_caller
     e = calls.get(call_id)
     if not e or not voice.enabled:
         await ws.close(code=4404 if not e else 4503)
         return
-    session = StreamSession(e, voice, ws.send_json, rt.ledger)
+    # the first message must be {"type":"auth","state": <the encrypted call state from the reply>} for THIS call
     try:
-        async with SarvamRealtimeStt(voice.key, language=call_langs.get(call_id)) as stt:
-            await session.greet()
-            listener = asyncio.create_task(pump(stt, session))
-            try:
-                while True:
-                    msg = await ws.receive()
-                    if msg.get("type") == "websocket.disconnect":
+        first = json.loads(await asyncio.wait_for(ws.receive_text(), timeout=5))
+        if first.get("type") != "auth":
+            raise StateError("no auth")
+        load_state(rt, first.get("state", ""), call_id)
+    except (StateError, ValueError, asyncio.TimeoutError, WebSocketDisconnect, KeyError, RuntimeError):
+        with contextlib.suppress(Exception):
+            await ws.close(code=4401)
+        return
+    call_seen[call_id] = time.time()
+    holder: dict = {}
+    speech = for_call(voice)                    # the text-to-speech socket when HAANJI_TTS=ws, else the plain requests
+    session = StreamSession(e, speech, ws.send_json, rt.ledger, lock=call_lock(call_id), turn_model=_turn_model(),
+                            on_language=lambda lang: asyncio.create_task(holder["ear"].reconfigure(lang)))
+    # reopened if Sarvam closes it; the caller's language so far is used each time
+    ear = SttSupervisor(lambda: SarvamRealtimeStt(voice.key, language=session.caller_lang or call_langs.get(call_id),
+                                                  **VAD_WEB), session)
+    holder["ear"] = ear
+    try:
+        await session.greet()
+        listener = asyncio.create_task(ear.run())
+        watcher = asyncio.create_task(watch_caller(session, AWAY_WEB_S))
+        try:
+            while True:
+                msg = await ws.receive()
+                if msg.get("type") == "websocket.disconnect":
+                    break
+                if msg.get("bytes"):
+                    session.feed(msg["bytes"])
+                    await ear.send_audio(msg["bytes"])
+                elif msg.get("text"):
+                    ctl = json.loads(msg["text"])
+                    if ctl.get("type") == "keypad" and str(ctl.get("digits", "")).isdigit():
+                        session.on_keypad(str(ctl["digits"]))
+                    elif ctl.get("type") == "played":      # the browser finished playing a sentence
+                        session.on_played(ctl.get("seq"))
+                    elif ctl.get("type") == "hangup":
                         break
-                    if msg.get("bytes"):
-                        await stt.send_audio(msg["bytes"])
-                    elif msg.get("text"):
-                        ctl = json.loads(msg["text"])
-                        if ctl.get("type") == "keypad" and str(ctl.get("digits", "")).isdigit():
-                            session.on_keypad(str(ctl["digits"]))
-                        elif ctl.get("type") == "hangup":
-                            break
-                    if listener.done():
-                        listener.result()
-            finally:
-                listener.cancel()
-                with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await session.wait()
+                if listener.done() or watcher.done():      # handed over or released: the call is over
+                    break
+        finally:
+            await session.drain()      # let a closing or transfer line finish before the tasks are stopped
+            if hasattr(speech, "close"):
+                speech.close()
+            listener.cancel()
+            watcher.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await session.wait()
     except SarvamError as err:
         await ws.send_json({"type": "error", "message": str(err)})
     except WebSocketDisconnect:
         pass
     finally:
-        with _lock:
+        with call_lock(call_id):
             e.hangup()
 
 
@@ -262,16 +437,86 @@ async def twilio_voice(request: Request):
         if not valid_signature(token, url, form, request.headers.get("x-twilio-signature", "")):
             raise HTTPException(403, "bad signature")
     host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
-    return Response(twiml(f"wss://{host}/telephony/twilio/stream", form.get("From", "")), media_type="text/xml")
+    from haanji.voice.telephony import caller_number, mobile_from_e164, stream_token
+    caller = reach = caller_number(form)
+    demo = os.environ.get("HAANJI_PHONE_DEMO_CUSTOMER", "")
+    if demo.isdigit() and rt.bank.cif_for_mobile(mobile_from_e164(caller) or "") is None:
+        # Demo only: a real phone that is not in the simulated bank plays the chosen demo customer. The caller must
+        # still pass verification with that customer's digits and the keypad code; the gate is unchanged.
+        customers = list(rt.bank._customers.values())
+        caller = "+91" + customers[int(demo) % len(customers)]["mobile"]
+    return Response(twiml(f"wss://{host}/telephony/twilio/stream", caller,
+                          stream_token(token) if token else "", reach=reach), media_type="text/xml")
+
+
+_WHISPERS: dict[str, str] = {}      # one-use summaries the customer-care agent hears before a transfer connects
+
+
+def add_whisper(summary: str) -> str:
+    import secrets
+    wid = secrets.token_urlsafe(12)
+    if len(_WHISPERS) > 200:
+        _WHISPERS.clear()
+    _WHISPERS[wid] = summary
+    return wid
+
+
+@app.post("/telephony/twilio/whisper/{wid}")
+async def twilio_whisper(wid: str, request: Request):
+    """Twilio fetches this when the care number answers a transfer: the agent hears who is calling and why."""
+    from fastapi.responses import Response
+
+    from haanji.voice.telephony import valid_signature, whisper_twiml
+    token = os.environ.get("TWILIO_AUTH_TOKEN", "")
+    if token:
+        form = {k: str(v) for k, v in (await request.form()).items()}
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+        if not valid_signature(token, f"https://{host}{request.url.path}", form,
+                               request.headers.get("x-twilio-signature", "")):
+            raise HTTPException(403, "bad signature")
+    summary = _WHISPERS.pop(wid, None)
+    if summary is None:
+        raise HTTPException(404, "unknown transfer")
+    return Response(whisper_twiml(summary), media_type="text/xml")
+
+
+def _twilio_settings() -> tuple[str, str, str] | None:
+    sid, tok, frm = (os.environ.get(k, "") for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM"))
+    return (sid, tok, frm) if sid and tok and frm else None
+
+
+def _phone_sms_sender():
+    """Texts one-time codes through Twilio when it is configured (HAANJI_PHONE_SMS=0 keeps them simulated)."""
+    cfg = _twilio_settings()
+    if not cfg or os.environ.get("HAANJI_PHONE_SMS", "1") == "0":
+        return None
+    from haanji.voice.telephony import send_sms
+    return lambda to, body: send_sms(*cfg, to, body)
 
 
 @app.websocket("/telephony/twilio/stream")
 async def twilio_stream(ws: WebSocket):
     import asyncio
 
-    from haanji.voice.stream import SarvamRealtimeStt, StreamSession, pump
+    from haanji.voice.stream import VAD_PHONE, SarvamRealtimeStt, StreamSession, SttSupervisor, watch_caller
     from haanji.voice.telephony import STT_FORMAT, TTS_FORMAT, TwilioBridge, mobile_from_e164
     await ws.accept()
+    ip = _ws_ip(ws)
+    if not ws_admit(ip):
+        await ws.close(code=4429)
+        return
+    try:
+        await _twilio(ws)
+    finally:
+        ws_release(ip)
+
+
+async def _twilio(ws: WebSocket):
+    import asyncio
+
+    from haanji.voice.stream import VAD_PHONE, SarvamRealtimeStt, StreamSession, SttSupervisor, watch_caller
+    from haanji.voice.telephony import (STT_FORMAT, TTS_FORMAT, TwilioBridge, mobile_from_e164, mulaw8k_to_pcm16k,
+                                        valid_stream_token)
     if not voice.enabled:
         await ws.close(code=4503)
         return
@@ -279,7 +524,20 @@ async def twilio_stream(ws: WebSocket):
     async def hangup():
         with contextlib.suppress(Exception):
             await ws.close()
-    bridge = TwilioBridge(ws.send_json, hangup)
+    call_sid = {"v": ""}
+
+    async def to_care(summary: str):
+        """Ring the customer-care number (HAANJI_CARE_NUMBER) and put the caller through, with a whisper first."""
+        from haanji.voice.telephony import transfer_call
+        cfg, care = _twilio_settings(), os.environ.get("HAANJI_CARE_NUMBER", "")
+        host = ws.headers.get("x-forwarded-host") or ws.headers.get("host", "")
+        wid = add_whisper(summary or "a caller asked for help")
+        await asyncio.to_thread(transfer_call, cfg[0], cfg[1], call_sid["v"], care=care, caller_id=cfg[2],
+                                whisper_url=f"https://{host}/telephony/twilio/whisper/{wid}")
+        if e:
+            rt.ledger.append("transfer_dialed", {"call_id": e.s.call_id})
+    live_transfer = bool(_twilio_settings() and os.environ.get("HAANJI_CARE_NUMBER"))
+    bridge = TwilioBridge(ws.send_json, hangup, transfer=to_care if live_transfer else None)
     e = None
     try:
         # wait for Twilio's "start" message, which carries the stream id and the caller number
@@ -287,35 +545,58 @@ async def twilio_stream(ws: WebSocket):
             m = json.loads(await ws.receive_text())
             if m.get("event") == "start":
                 bridge.stream_sid = m["start"]["streamSid"]
-                caller = (m["start"].get("customParameters") or {}).get("from", "")
+                call_sid["v"] = m["start"].get("callSid", "")
+                params = m["start"].get("customParameters") or {}
+                caller = params.get("from", "")
+                secret = os.environ.get("TWILIO_AUTH_TOKEN", "")
+                if secret and not valid_stream_token(secret, params.get("token", "")):
+                    await ws.close(code=4401)      # not a stream our webhook set up
+                    return
         with _lock:
             e = rt.new_call(mobile_from_e164(caller))
             calls[e.s.call_id] = e
-        session = StreamSession(e, voice, bridge.send, rt.ledger, tts_format=TTS_FORMAT)
-        async with SarvamRealtimeStt(voice.key, **STT_FORMAT) as stt:
-            await session.greet()
-            listener = asyncio.create_task(pump(stt, session))
-            try:
-                while not listener.done():
-                    m = json.loads(await ws.receive_text())
-                    ev = m.get("event")
-                    if ev == "media":
-                        await stt.send_audio(base64.b64decode(m["media"]["payload"]))
-                    elif ev == "dtmf":
-                        code = bridge.digit(m["dtmf"]["digit"])
-                        if code:
-                            session.on_keypad(code)
-                    elif ev == "stop":
-                        break
-            finally:
-                listener.cancel()
-                with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await session.wait()
+        reach = params.get("reach", "")
+        if re.fullmatch(r"\+\d{8,15}", reach):
+            rt.sms_route[e.s.call_id] = reach        # the one-time code is texted to the phone on the line
+            rt.sms_sender = rt.sms_sender or _phone_sms_sender()
+        speech = for_call(voice)
+        session = StreamSession(e, speech, bridge.send, rt.ledger, tts_format=TTS_FORMAT, min_words=2,   # noisy line
+                                lock=call_lock(e.s.call_id), turn_model=_turn_model())
+        ear = SttSupervisor(lambda: SarvamRealtimeStt(voice.key, **STT_FORMAT, **VAD_PHONE), session, bytes_per_s=32000)
+        await session.greet()
+        listener = asyncio.create_task(ear.run())
+        watcher = asyncio.create_task(watch_caller(session, AWAY_PHONE_S))
+        try:
+            while not listener.done() and not watcher.done():
+                m = json.loads(await ws.receive_text())
+                ev = m.get("event")
+                if ev == "media":
+                    pcm16 = mulaw8k_to_pcm16k(base64.b64decode(m["media"]["payload"]))
+                    session.feed(pcm16)
+                    await ear.send_audio(pcm16)
+                elif ev == "dtmf":
+                    code = bridge.digit(m["dtmf"]["digit"])
+                    if code:
+                        session.on_keypad(code)
+                elif ev == "mark":                         # Twilio: that audio has played
+                    done = bridge.played(m.get("mark"))
+                    if done is not None:
+                        session.on_played(done)
+                elif ev == "stop":
+                    break
+        finally:
+            await session.drain()      # let a closing or transfer line finish before the tasks are stopped
+            if hasattr(speech, "close"):
+                speech.close()
+            listener.cancel()
+            watcher.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await session.wait()
     except (WebSocketDisconnect, SarvamError, RuntimeError):
         pass
     finally:
         if e:
-            with _lock:
+            with call_lock(e.s.call_id):
                 e.hangup()
 
 
@@ -341,16 +622,201 @@ def metric(call_id: str, m: Metric, x_haanji_state: str | None = Header(None)):
 
 
 @app.post("/api/tts")
-def tts_only(request: Request, body: Say, lang: str = "hinglish"):
-    """Speak a reply with the server voice (used for the greeting and keypad turns)."""
-    if not voice.enabled:
-        raise HTTPException(503, "server voice not configured")
+def tts_only(request: Request, body: Say, lang: str = "hinglish", ambient: str = "none"):
+    """Speak a reply with Sarvam TTS or zero-key offline Piper TTS fallback + optional ambient scene."""
     _limit(request)
+    if voice.enabled:
+        try:
+            t = voice.synthesize(body.text, lang)
+            b64 = ambient_mixer.mix_wav_b64(t.audio_b64, ambient) if t.codec == "wav" else t.audio_b64
+            return {"audio_b64": b64, "audio_codec": t.codec, "ms": round(t.ms), "provider": "sarvam", "ambient": ambient}
+        except SarvamError as err:
+            if not piper.enabled:
+                raise HTTPException(502, str(err)) from err
+    if piper.enabled:
+        try:
+            p = piper.synthesize(body.text, lang)
+            b64 = ambient_mixer.mix_wav_b64(p.audio_b64, ambient)
+            return {"audio_b64": b64, "audio_codec": p.codec, "ms": p.ms, "provider": "piper", "ambient": ambient}
+        except Exception as err:
+            raise HTTPException(502, str(err)) from err
+    raise HTTPException(503, "server voice not configured")
+
+
+class IntroRequest(BaseModel):
+    language: str = "en"
+    ambient: str = "none"
+
+
+_INTRO_SCRIPTS = {
+    "en": "Namaste, welcome to AU Small Finance Bank! I'm AUra, your multilingual voice assistant. You can ask about balances, fixed deposits, or block a lost card in 22 Indian languages.",
+    "hi": "नमस्ते, एयू स्मॉल फाइनेंस बैंक में आपका स्वागत है! मैं AUra हूँ। आप अंग्रेज़ी, हिंदी, हिंग्लिश या किसी भी भारतीय भाषा में बात कर सकते हैं।",
+    "hinglish": "Namaste, AU Small Finance Bank mein aapka swagat hai! Main AUra hoon. Aap English, Hindi, Hinglish ya apni regional language mein baat kar sakte hain.",
+    "gu": "નમસ્તે, AU સ્મોલ ફાઇનાન્સ બેંકમાં આપનું સ્વાગત છે! હું AUra છું. તમે ગુજરાતી, હિન્દી કે અંગ્રેજીમાં વાત કરી શકો છો.",
+    "mr": "नमस्कार, AU स्मॉल फायनान्स बँकेत आपले स्वागत आहे! मी AUra आहे. तुम्ही मराठी, हिंदी किंवा इंग्रजीत बोलू शकता.",
+}
+
+
+@app.post("/api/voice/intro")
+def voice_intro(request: Request, body: IntroRequest):
+    """Return AUra's intro greeting with optional Gemini TTS or Sarvam TTS audio."""
+    lang = body.language.lower()
+    script = _INTRO_SCRIPTS.get(lang, _INTRO_SCRIPTS["en"])
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        try:
+            import httpx as _httpx
+            r = _httpx.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
+                json={
+                    "contents": [{"role": "user", "parts": [{"text": script}]}],
+                    "generationConfig": {"responseModalities": ["AUDIO"]},
+                },
+                timeout=8.0,
+            )
+            if r.status_code == 200:
+                parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                inline = parts[0].get("inlineData", {}) if parts else {}
+                if inline.get("data"):
+                    return {"text": script, "audio_b64": inline["data"], "audio_codec": "wav", "provider": "gemini"}
+        except Exception:
+            pass
+    if voice.enabled:
+        try:
+            t = voice.synthesize(script, lang)
+            b64 = ambient_mixer.mix_wav_b64(t.audio_b64, body.ambient) if t.codec == "wav" else t.audio_b64
+            return {"text": script, "audio_b64": b64, "audio_codec": t.codec, "provider": "sarvam"}
+        except SarvamError:
+            pass
+    if piper.enabled:
+        try:
+            p = piper.synthesize(script, lang)
+            b64 = ambient_mixer.mix_wav_b64(p.audio_b64, body.ambient)
+            return {"text": script, "audio_b64": b64, "audio_codec": p.codec, "provider": "piper"}
+        except Exception:
+            pass
+    return {"text": script, "audio_b64": None, "audio_codec": None, "provider": "browser"}
+
+
+@app.get("/api/kb/status")
+def kb_status():
+    """Knowledge base & FastEmbed hybrid retrieval status."""
+    h = rt.kb._get_hybrid()
+    return {
+        "cards": len(rt.kb.cards),
+        "fastembed_available": h.fastembed_available,
+        "colbert_enabled": h.colbert_enabled,
+        "rerank_enabled": h.rerank_enabled,
+        "vector_cache_hit": h.cache_hit,
+    }
+
+
+class KbQuery(BaseModel):
+    query: str = Field(..., min_length=1, max_length=300)
+    lang: str = "en"
+    top_k: int = Field(3, ge=1, le=10)
+
+
+@app.post("/api/kb/search")
+def kb_search(body: KbQuery):
+    """Hybrid lexical + BM25/FastEmbed KB search with grounded citations."""
+    hits = rt.kb.search_hybrid(body.query, k=body.top_k)
+    return {
+        "hits": [
+            {
+                "id": h.card["id"],
+                "category": h.card["category"],
+                "score": h.score,
+                "text": rt.kb.render(h.card, body.lang),
+                "citation": rt.kb.citation(h.card),
+            }
+            for h in hits
+        ]
+    }
+
+
+@app.websocket("/api/voice/gemini-live")
+async def gemini_live_ws(websocket: WebSocket):
+    """Full-duplex Gemini Multimodal Live audio relay (16 kHz PCM in -> 24 kHz PCM out)."""
+    await websocket.accept()
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not gemini_key:
+        await websocket.send_json({"type": "error", "error": "GEMINI_API_KEY not configured"})
+        await websocket.close(code=1008)
+        return
+
+    import asyncio
+    from websockets.asyncio.client import connect as ws_connect
+
+    url = (
+        "wss://generativelanguage.googleapis.com/ws/"
+        f"google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key={gemini_key}"
+    )
+    setup_msg = {
+        "setup": {
+            "model": "models/gemini-2.5-flash-native-audio-preview-12-2025",
+            "generationConfig": {"responseModalities": ["AUDIO"]},
+            "systemInstruction": {
+                "parts": [{
+                    "text": (
+                        "You are AUra, AU Small Finance Bank's multilingual inbound voice assistant. "
+                        "Keep replies concise (1-2 sentences) in the caller's language. Never ask for PINs or CVVs."
+                    )
+                }]
+            },
+        }
+    }
+
     try:
-        t = voice.synthesize(body.text, lang)
-    except SarvamError as err:
-        raise HTTPException(502, str(err)) from err
-    return {"audio_b64": t.audio_b64, "audio_codec": t.codec, "ms": round(t.ms)}
+        async with ws_connect(url) as upstream:
+            await upstream.send(json.dumps(setup_msg))
+            await websocket.send_json({"type": "ready"})
+
+            async def client_to_gemini():
+                while True:
+                    msg = await websocket.receive()
+                    if msg.get("type") == "websocket.disconnect":
+                        break
+                    if msg.get("bytes"):
+                        b64 = base64.b64encode(msg["bytes"]).decode("ascii")
+                        await upstream.send(json.dumps({
+                            "realtimeInput": {
+                                "mediaChunks": [{"mimeType": "audio/pcm;rate=16000", "data": b64}]
+                            }
+                        }))
+                    elif msg.get("text"):
+                        data = json.loads(msg["text"])
+                        if data.get("type") == "hangup":
+                            break
+
+            async def gemini_to_client():
+                async for raw in upstream:
+                    payload = json.loads(raw)
+                    sc = payload.get("serverContent") or {}
+                    if sc.get("interrupted"):
+                        await websocket.send_json({"type": "stop"})
+                    mt = sc.get("modelTurn") or {}
+                    for part in mt.get("parts") or []:
+                        if part.get("text"):
+                            await websocket.send_json({"type": "transcript", "text": part["text"]})
+                        inline = part.get("inlineData") or {}
+                        if inline.get("data"):
+                            await websocket.send_json({
+                                "type": "audio",
+                                "audio_b64": inline["data"],
+                                "mime_type": inline.get("mimeType", "audio/pcm;rate=24000"),
+                            })
+
+            t1 = asyncio.create_task(client_to_gemini())
+            t2 = asyncio.create_task(gemini_to_client())
+            done, pending = await asyncio.wait({t1, t2}, return_when=asyncio.FIRST_COMPLETED)
+            for p in pending:
+                p.cancel()
+    except (WebSocketDisconnect, Exception):
+        pass
+    finally:
+        with contextlib.suppress(Exception):
+            await websocket.close()
 
 
 @app.get("/api/analytics")
