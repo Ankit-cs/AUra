@@ -7,21 +7,26 @@ on its own whether something is allowed: it only phrases what the gate decided.
 from __future__ import annotations
 
 import re
+import time
 
 from dataclasses import dataclass, field
 from typing import Callable
 
-from haanji.gate import PolicyGate, Tier
-from haanji.gate.masking import redact
+from haanji.gate import PolicyGate, Tier, input_guard
+from haanji.gate.policy import TX_FILTERS
+from haanji.gate.masking import id_kinds, redact
 from haanji.kb import KnowledgeBase
+from haanji.kb.store import Hit
 
 from .calc import fd_maturity_estimate
-from .nlu import detect_language, frustration_score, parse
+from .phrasing import Part, Phraser
+from .llm_nlu import MIN_CONFIDENCE, QUEUEABLE, SLOTS, Context, Understanding, allowed_intents
+from .nlu import Parse, card_pause, detect_language, frustration_score, parse, tx_filters
 from .speech import format_inr, spoken_amount, spoken_date, spoken_digits
 from haanji.lang.digits import native_to_ascii, normalize_spoken_digits
-from haanji.lang.registry import LANGS, reply_language
+from haanji.lang.registry import LANGS, SPOKEN_BY_TRANSLATION, reply_language
 
-from .templates import DEPARTMENTS, PACKS, say, word
+from .templates import DEPARTMENTS, PACKS, T, say, word
 
 INTENT_TOOL = {
     "balance": "get_balance",
@@ -37,11 +42,36 @@ INTENT_TOOL = {
     "card_channel": "set_card_channel",
 }
 # intents that also name a product the knowledge base describes
+# A sentence that sounds like a correction or like two requests: the model is asked even when the rules found an intent
+_CORRECTION_OR_AND = re.compile(
+    r"\b(no no|no,? wait|i mean|i meant|sorry,? i|not that|actually|instead|and also|as well as|and then|"
+    r"nahi nahi|nahin nahin|(arre|are|oh|ruko|rukiye),? nahi|nahi,? (wo|woh|vo|mujhe|mera|meri)|mera matlab|matlab|galat|"
+    r"saath mein|sath mein|aur ek|aur .{0,40}\b(bhi|sath|saath)\b)"
+    r"|नहीं नहीं|अरे नहीं|मेरा मतलब|मतलब|गलत|साथ में|और .{0,40}भी", re.IGNORECASE)
+# "and the other account", "uska amount kitna aayega": a sentence that only makes sense after the previous turn
+_FOLLOWUP = re.compile(
+    r"\b(uska|uski|uske|usme|usmein|isme|isko|usko|wahi|wohi|woh wala|wo wala|vahi|that one|the other|the same|"
+    r"and for|and the|and what about|what about|how about|and how)\b|उसका|उसकी|उसके|उसमें|इसमें|वही|वो वाला|और वाला", re.IGNORECASE)
+KB_CONFIDENT = 1.0     # a knowledge card scoring at least this answers the question itself; below it is a guess
+GOVERNMENT_IDS = {"aadhaar", "pan", "voter", "passport"}   # numbers the bank never needs on a call
 _PRODUCT_TOPICS = {"loan_info", "fd_info", "credit_card_info", "debit_card_status"}
 # the caller's own product: "mera loan", "my fd", "meri EMI", "मेरा लोन", "माझे कर्ज", "મારી લોન"
 _OWN = re.compile(r"\b(my|mera|meri|mere|apna|apni|apne)\s+(\w+\s+){0,2}(loan|fd|fixed deposit|deposit|emi|card|account|khata|"
-                  r"kist|policy)\b|(मेरा|मेरी|मेरे|माझे|माझी|माझा|મારી|મારું|મારા)\s+(\S+\s+){0,2}"
+                  r"kist|policy)s?\b|(मेरा|मेरी|मेरे|माझे|माझी|माझा|મારી|મારું|મારા)\s+(\S+\s+){0,2}"
                   r"(लोन|कर्ज|एफडी|ईएमआई|कार्ड|खाता|લોન|એફડી|કાર્ડ|ખાતું)")
+
+# words that only make sense about the caller's own product ("credit card ka outstanding",
+# "debit card status"), as long as the sentence isn't about fees, rates or benefits
+_PERSONAL = re.compile(r"\b(outstanding|baaki|bakaya|due|limit|status|bill|statement|kab mature|maturity)\b|"
+                       r"बकाया|स्टेटस|लिमिट|ड्यू")
+_GENERIC = re.compile(r"\b(fee|fees|charge|charges|rate|rates|interest|benefit|benefits|apply|eligib\w*|documents?)\b|"
+                      r"फीस|शुल्क|ब्याज|दर")
+
+# shopping for a product: "which account would suit me", "which FD gives more flexibility"
+_ADVICE = re.compile(r"\b(suit|suits|suitable|recommend\w*|options?|flexib\w*|better|best for)\b|"
+                     r"सही रहेगा|सही रहेगी|बेहतर|flexible|suitable")
+# ...even with "my" in it, when the caller is opening something new ("opening my first account")
+_NEW = re.compile(r"\b(first|new|open|opening|kholna|kholni|khol)\b|पहली बार|नया|खोल")
 
 INTENT_DEPT = {
     "block_card": "CARDS", "unblock_card": "CARDS", "card_channel": "CARDS", "debit_card_status": "CARDS",
@@ -69,8 +99,81 @@ def _date(iso, lang):
 _MOVE_RANK = {"GREET": 1, "VERIFY": 2, "ANSWER": 3, "CLARIFY": 4, "CONFIRM": 5, "ACT": 6, "TRANSFER": 7, "CLOSE": 8}
 
 
+def _summary_request(text: str) -> str | None:
+    if re.search(r"inactive|निष्क्रिय", text):
+        return "activity"
+    if re.search(r"highest|सबसे ज्यादा", text):
+        return "ranking"
+    if re.search(r"deposits?|savings|बचत", text):
+        return "totals" if re.search(r"loans?|ऋण", text) else "deposits"
+    return None
+
+
+# The bank supports a single channel switch without geographic restrictions.
+# Keep qualifiers from the original utterance even when a model supplies the slots.
+_RESTRICTED_CHANNEL = re.compile(
+    r"domestic|international|contactless|overseas|abroad|विदेश|घरेलू|भारत|इंडिया|"
+    r"\b(?:india|bharat|hindustan|locally)\b|\b(?:within|outside) (?:my |the )?country\b",
+    re.I,
+)
+_REACTIVATION_QUESTION = re.compile(
+    r"\b(?:can|could|may|would|should) (?:i|we)\b|\b(?:am i able|is it possible|how (?:do|would) i)\b|"
+    r"\bkya (?:main|mai|hum)\b|\bkar sakt[aei]\b|क्या.*(?:सकत|संभव)|कैसे",
+    re.I,
+)
+_AVAILABLE_FUNDS = re.compile(
+    r"\b(?:available|spendable|withdrawable|usable) (?:account )?balance\b|"
+    r"\bbalance (?:available|to spend)\b|hold on|कम दिख|उपलब्ध|खर्च करने योग्य"
+)
+
+
+def _missing_detail(intent: str, text: str) -> tuple[str, str] | None:
+    """State the limits of a verified summary when the bank lacks the requested detail."""
+    if intent == "balance" and _AVAILABLE_FUNDS.search(text):
+        return intent, "available_gap"
+    if intent == "debit_card_status":
+        if re.search(r"salary|linked|connected", text):
+            return intent, "salary_link"
+        if re.search(r"twice|दो बार", text):
+            return intent, "decline_trace"
+    if intent == "transactions":
+        if re.search(r"twice|duplicate|दो बार", text):
+            return intent, "duplicate_check"
+        if re.search(r"merchant|recipient|other person|सामने वाले", text):
+            return intent, "settlement"
+        if re.search(r"refund|रिफंड", text):
+            return intent, "refund_match"
+    if intent == "loan_info":
+        if re.search(r"maintain|sufficient funds|enough money", text):
+            return intent, "funding"
+        if re.search(r"both|दोनों|multiple loans", text):
+            return intent, "one_loan"
+    if intent == "credit_card_info":
+        if re.search(r"(?:first|पहले).*due", text):
+            return intent, "due_first"
+        if re.search(r"this month|इस महीने", text):
+            return intent, "bill_detail_unknown"
+    if intent == "debit_card_status" and re.search(r"international|abroad|विदेश|declin", text):
+        return intent, "card_scope"
+    if intent in ("fd_info", "fd_maturity_amount") and re.search(r"renew|roll.?over|नवी|रिन्यू", text):
+        return intent, "renewal_unknown"
+    if intent == "loan_info" and re.search(
+        r"bounce|\bfail(?:ed)?\b|missed|close the loan|loan बंद|successfully debit|"
+        r"\blate\b|penalty|settle|foreclos|\bpaid\b(?!.*\bleft\b)|increas|chang|बाउंस|बढ़|बदल|जुर्मान|भुगतान", text
+    ):
+        return intent, "loan_detail_unknown"
+    if intent == "credit_card_info" and re.search(
+        r"minimum|min due|statement|billing|settle|न्यूनतम|मिनिमम|स्टेटमेंट|बिलिंग", text
+    ):
+        return intent, "bill_detail_unknown"
+    return None
+
+
 def card_label(card_type: str, kind: str = "debit") -> str:
-    """'RuPay Classic' -> 'RuPay Classic card'; 'Royale Debit Card' stays; 'LIT' -> 'LIT credit card'."""
+    """'RuPay Classic' -> 'RuPay Classic card'; 'Royale Debit Card' stays; 'LIT' -> 'LIT credit card'.
+    An untyped card (25 in AU's sheet) is just 'credit card' / 'card'."""
+    if not card_type:
+        return "credit card" if kind == "credit" else "card"
     if "card" in card_type.lower():
         return card_type
     return f"{card_type} {'credit card' if kind == 'credit' else 'card'}"
@@ -87,22 +190,61 @@ class Reply:
     handoff: dict | None = None
     citations: list[str] = field(default_factory=list)
     gate: list[dict] = field(default_factory=list)
+    parts: list = field(default_factory=list)   # the templates this reply was made of (see dialogue/phrasing.py)
+    card: str | None = None                     # the knowledge card this reply speaks, if any
+    translated_from: str | None = None          # the pack language, when the words were translated for the caller
 
     def __add__(self, other: "Reply") -> "Reply":
         move = max(self.move, other.move, key=lambda m: _MOVE_RANK.get(m, 0))
         return Reply(f"{self.text} {other.text}", f"{self.speak} {other.speak}", move, other.lang,
                      other.intent or self.intent, self.end_call or other.end_call, other.handoff or self.handoff,
-                     self.citations + other.citations, self.gate + other.gate)
+                     self.citations + other.citations, self.gate + other.gate, self.parts + other.parts,
+                     other.card or self.card)
 
 
 # The order options are spoken in the clarifying question, for "pehla wala" / "the second one".
 _SPOKEN_ORDER = {"mode": ["temporary", "permanent"], "channel": ["ecom", "pos", "atm"], "enabled": [True, False]}
 
 
+# Words that mean the digits in a sentence are the verification factor, not just a card ending ("my credit card ending 4455").
+_OFFERED_DIGITS = re.compile(r"(last|aakhri|akhri|antim)\s*(4|four|chaar|char)|\bdigits?\b|\bank\b|अंक|आखिरी|आख़िरी|અંક|છેલ્લા|अंक", re.I)
+
+
+# Non-answers while HaanJi waits for card digits or a keypad code (first real phone call, 17 Dec 2026).
+_CANT_VERIFY = re.compile(
+    r"(don'?t|do not|dont)\s+(have|know|remember)|not\s+(with|on)\s+me|(forgot|forget)|no\s+card\s+(with|on)|"
+    r"(other|another|different)\s+(way|option)|any\s+other|paas\s+nahi|paas\s+nahin|(nahi|nahin)\s+hai\s+abhi|"
+    r"abhi\s+(mere\s+)?paas|yaad\s+nahi|bhool|pata\s+nahi|koi\s+aur\s+(tareeka|tarika|option|raasta)|"
+    r"(dusra|doosra)\s+(tareeka|tarika|option)|पास\s+नहीं|याद\s+नहीं|भूल|दूसरा\s+तरीका", re.I)
+_VERIFY_HELP = re.compile(
+    r"\bwhy\b|next\s+step|what\s+(do|should|can)\s+i\s+do|what\s+now|what\s+happens|\bhow\b|"
+    r"\b(kyu|kyon|kyun|kyoon)\b|kaise|kya\s+karna|ab\s+kya|क्यों|कैसे|आगे\s+क्या", re.I)
+_RESEND = re.compile(
+    r"(didn'?t|did\s+not|haven'?t|have\s+not|not)\s+(get|got|receive|received|come|arrive|arrived)|"
+    r"no\s+(code|otp|sms|message)|(nahi|nahin)\s+(aaya|aya|mila)|(aaya|aya|mila)\s+(nahi|nahin)|"
+    r"send\s+(it\s+)?again|resend|(dobara|phir\s+se|fir\s+se)\s+bhej|नहीं\s+आया|नहीं\s+मिला|दोबारा\s+भेज", re.I)
+WAIT_KINDS = ("cant_verify", "verify_help", "resend_code", "ack")
+# Wanting to open a new account or deposit (not asking about one's own): how to, then an offer to connect.
+_OPEN_ACCOUNT = re.compile(
+    r"\b(open|opening)\b.{0,30}\b(account|a/c|fd|fixed deposit|rd)\b|"
+    r"\b(account|a/c|khata|khaata|fd|rd)\b.{0,30}\b(khol|khul|kholna|kholni|khulwa)|"
+    r"(खाता|अकाउंट|एफडी).{0,20}(खोल|खुलवा)", re.I)
+
+
 class CallEngine:
+    _summary_focus = None
+    _phraser = None                       # class defaults, so a call saved by an older version still loads
+    _wait_tries = 0
+    _last_keys: list = []
+    _selector = None
+
     def __init__(self, gate: PolicyGate, kb: KnowledgeBase, caller_mobile: str | None,
-                 audit: Callable[[str, dict], None] | None = None, fallback=None):
+                 audit: Callable[[str, dict], None] | None = None, fallback=None, phraser: Phraser | None = None,
+                 selector=None, translator=None):
         self.gate, self.kb = gate, kb
+        self._translator = translator     # optional: speaks the approved reply in the caller's language (Sarvam)
+        self._selector = selector         # optional: a model picks which approved card answers (never writes the answer)
+        self._phraser = phraser           # optional: a model rewrites the wording of low-risk replies (never the facts)
         self._audit = audit or (lambda e, p: None)
         self._fallback = fallback  # optional language-model understanding for 'unknown' turns
         self.s = gate.start_session(caller_mobile)
@@ -114,6 +256,15 @@ class CallEngine:
         self.clarify: dict | None = None          # {"field", "options"}
         self.token: str | None = None
         self.topic: str | None = None
+        self._fd_asked: str | None = None
+        self._csat_tries = 0
+        self.guard_hit: input_guard.Hit | None = None   # set per turn; language-model code must not run when set
+        self.queued: str | None = None            # a second request the caller made in the same sentence
+        self.queued_offer: str | None = None
+        self._queued_at = 0
+        self._last_move: str | None = None
+        self._detail_note = None
+        self._tx_payee: str | None = None
         self.misses = 0
         self.frustration = 0.0
         self.offered_human = False
@@ -128,7 +279,7 @@ class CallEngine:
 
     # ================================================================= public API
     def greet(self) -> Reply:
-        r = self._r("greeting", "GREET")
+        r = self._r("greeting", "GREET")   # includes the recording notice, said before anything is asked
         self._log_reply(r)
         return r
 
@@ -138,14 +289,15 @@ class CallEngine:
         if self.ended:
             return self._r("goodbye", "CLOSE", end=True)
         self._turn_gate = []
+        self._said = text
         p = parse(text)
+        # Injection and impersonation are caught first: no language model is asked about these words.
+        self.guard_hit = input_guard.check(text)
+        if self.guard_hit:
+            p = Parse("social_engineering", {}, 1.0, p.lang)
         # The language model is the last resort: only when neither the rules nor the approved
         # knowledge base recognise the sentence (product questions never wait for it).
-        if (p.intent == "unknown" and self._fallback and self.awaiting in (None, "clarify")
-                and not self.kb.search(text)):
-            alt = self._fallback(text)
-            if alt is not None:
-                p = alt
+        p = self._ask_the_model(text, p)
         caller = lang_hint if lang_hint in LANGS else p.lang
         # a turn that is only a number ("paanch paanch chhe aath", "4521") says nothing about language
         only_digits = not normalize_spoken_digits(native_to_ascii(text)).strip(" .,!?-0123456789")
@@ -168,19 +320,177 @@ class CallEngine:
                 r = r + self._r("otp_sent", "VERIFY")
             return self._finish(r)
 
-        r = self._route(text, p)
+        shared = id_kinds(text) & GOVERNMENT_IDS
+        if shared:
+            # data minimisation: the bank never needs these numbers on a call. They are masked everywhere already
+            # (`clean`), they are not taken for a card ending or a code, and the question being asked is asked again.
+            self._audit("security_event", {"call_id": self.s.call_id, "type": "id_shared", "kinds": sorted(shared)})
+            r = self._r("id_not_needed", "CLARIFY")
+            if self.awaiting == "otp":
+                r = r + self._r("otp_sent", "VERIFY")
+            elif self.awaiting == "auth":
+                r = r + self._r("ask_verify", "VERIFY")
+            return self._finish(r)
+
+        r = self._offer_queued(self._route(text, p))
         if self.caller_lang != self.lang and not self._lang_noted and not r.end_call:
             self._lang_noted = True
-            r = self._r("language_note", "GREET", name=LANGS[self.caller_lang].name) + r
+            note = "language_note_translated" if self._translates() else "language_note"
+            r = self._r(note, "GREET", name=LANGS[self.caller_lang].name) + r
         if not r.end_call and self.frustration >= 1.0 and not self.offered_human and self.awaiting is None:
             self.offered_human, self.awaiting = True, "offer_human"
             r = r + self._r("offer_human", "CLARIFY")
         return self._finish(r)
 
+    # ================================================================= language-model understanding
+    def _model_context(self) -> Context:
+        """Plain words about the call. Never customer data: no names, balances, card endings or account numbers."""
+        asking = self.awaiting == "clarify" and bool(self.clarify)
+        fld = self.clarify.get("field") if asking else None
+        options = list(SLOTS.get(fld, ())) if asking else []     # the card TYPES, never the card endings
+        return Context(awaiting="clarify" if asking else None, field=fld, options=options,
+                       pending_intent=self.pending["intent"] if self.pending else None,
+                       # digits are masked: a caller's answer to a verification question is a secret
+                       previous_caller=[re.sub(r"\d+", "#", t) for role, t in self.history if role == "caller"][-2:],
+                       previous_intent=self.intents[-1] if self.intents else None, topic=self.topic,
+                       agent_asked=(f"asked which {fld}" if fld else f"last reply was a {self._last_move}"
+                                    if self._last_move else None))
+
+    def _ask_the_model(self, text: str, p: Parse) -> Parse:
+        """The rules answer first. The model is asked when they return unknown, or the sentence sounds like a correction
+        or two requests. It only ever proposes: low confidence, no answer or an error leaves the rules result, and
+        whatever it proposes still meets the Policy Gate and the caller's yes/no."""
+        fb = self._fallback
+        if not fb or self.guard_hit or self.awaiting not in (None, "clarify", "auth", "otp"):
+            return p
+        if self.awaiting in ("auth", "otp"):
+            return self._ask_the_model_while_waiting(text, p)
+        if self.awaiting == "clarify" and self.clarify and (self._resolve_option(p) or p.slots.get("salary")):
+            # the rules already read the answer ("temporary", "the second one", "the salary one")
+            return p
+        hits = self.kb.search(text)
+        unknown = p.intent == "unknown" and (not hits or hits[0].score < KB_CONFIDENT)
+        marker = p.intent in QUEUEABLE and len(text.split()) >= 4 and bool(_CORRECTION_OR_AND.search(text))
+        followup = (p.intent in QUEUEABLE and bool(self.intents) and bool(_FOLLOWUP.search(text))
+                    and not marker)
+        if not (unknown or marker or followup):
+            return p
+        ctx, t0, u = self._model_context(), time.perf_counter(), None
+        try:
+            if hasattr(fb, "understand"):
+                u = fb.understand(text, ctx)
+            else:                                   # a plain callable: one sentence in, a Parse out
+                alt = fb(text)
+                u = Understanding(alt, alt.confidence) if alt is not None else None
+        except Exception:                           # a broken provider must never break the call
+            u = None
+        event = {"call_id": self.s.call_id, "kind": "understand", "trigger": "unknown" if unknown else "marker" if marker else "followup",
+                 "rules_intent": p.intent, "model": getattr(u, "model", "") or getattr(fb, "model", ""),
+                 "ms": (u.ms if u is not None and u.ms else round((time.perf_counter() - t0) * 1000, 1)),
+                 "tokens": getattr(fb, "last_tokens", None)}
+        if u is None:
+            self._audit("llm_turn", {**event, "outcome": "no_answer", "changed": False})
+            return p
+        event.update(confidence=u.confidence, intent=u.parse.intent, second_intent=u.second_intent,
+                     is_correction=u.is_correction)
+        if u.parse.intent not in allowed_intents(ctx):      # enforced here too, whatever object produced the answer
+            self._audit("llm_turn", {**event, "outcome": "not_offered", "changed": False})
+            return p
+        if u.confidence < MIN_CONFIDENCE:
+            self._audit("llm_turn", {**event, "outcome": "low_confidence", "changed": False})
+            return p
+        adopt = unknown or followup or u.is_correction or bool(u.second_intent)
+        new = u.parse if adopt else p
+        if u.second_intent and u.second_intent != new.intent:
+            self.queued, self._queued_at = u.second_intent, len(self.intents)
+        self._audit("llm_turn", {**event, "outcome": "adopted" if adopt else "kept_rules",
+                                 "changed": (new.intent, new.slots) != (p.intent, p.slots)})
+        return new
+
+    def wants_speech(self, text: str) -> bool:
+        """False while HaanJi waits for the keypad code, has reminded the caller once, and this speech is not about
+        the code (resend, can't, cancel, a person, goodbye). Such speech is usually someone else in the room."""
+        if self.awaiting != "otp" or self._wait_tries < 1:
+            return True
+        p = parse(text)
+        if p.intent in ("human", "goodbye") or self._waiting_kind(text, p) in ("resend_code", "cant_verify"):
+            return True
+        return self.gate_consent(text) == "no" and len(text.split()) <= 4
+
+    def _kb_confident(self, text: str) -> bool:
+        hits = self.kb.search(text)
+        return bool(hits) and hits[0].score >= KB_CONFIDENT
+
+    def _waiting_kind(self, text: str, p: Parse) -> str | None:
+        """What kind of non-answer this is, by the rules; None when they cannot tell."""
+        if p.intent in WAIT_KINDS:
+            return p.intent                       # the model already said (see _ask_the_model_while_waiting)
+        if self.awaiting == "otp" and _RESEND.search(text):
+            return "resend_code"
+        if _CANT_VERIFY.search(text):
+            return "cant_verify"
+        if _VERIFY_HELP.search(text):
+            return "verify_help"
+        if p.intent in ("unknown", "greeting", "thanks") and self.gate_consent(text) == "yes" and len(text.split()) <= 4:
+            return "ack"
+        return None
+
+    def _ask_the_model_while_waiting(self, text: str, p: Parse) -> Parse:
+        """Waiting for digits or a code, the model only says what kind of non-answer the caller gave (no card at hand,
+        asks why, code not received, just agreeing) or that it is a product question. It never sees the caller's
+        digits and cannot choose an action; the reply is always fixed, reviewed wording."""
+        if self.awaiting == "otp" or p.slots.get("last4") or p.intent != "unknown" or self._waiting_kind(text, p):
+            return p
+        ctx = self._model_context()
+        ctx.awaiting = self.awaiting
+        ctx.pending_intent = self.pending["intent"] if self.pending else None
+        masked, t0 = re.sub(r"\d", "#", text), time.perf_counter()
+        try:
+            u = self._fallback.understand(masked, ctx) if hasattr(self._fallback, "understand") else None
+        except Exception:                           # a broken provider must never break the call
+            u = None
+        event = {"call_id": self.s.call_id, "kind": "understand_waiting", "waiting_for": self.awaiting,
+                 "model": getattr(u, "model", "") or getattr(self._fallback, "model", ""),
+                 "ms": round((time.perf_counter() - t0) * 1000, 1)}
+        ok = u is not None and u.parse.intent in allowed_intents(ctx) and u.confidence >= MIN_CONFIDENCE
+        self._audit("llm_turn", {**event, "intent": u.parse.intent if u else None,
+                                 "outcome": "adopted" if ok else "no_answer" if u is None else "not_used"})
+        return Parse(u.parse.intent, {}, u.confidence, p.lang) if ok else p
+
+    def _nudge(self, kind: str, first_key: str) -> Reply:
+        """A non-answer while waiting: answer what kind it was, never the same sentence twice in a row, and offer a
+        person after three non-answers instead of asking a fourth time."""
+        self._wait_tries += 1
+        if self._wait_tries >= 3:
+            self.awaiting, self.offered_human = "offer_human", True
+            return self._r("verify_cant" if self.pending else "offer_human", "CLARIFY")
+        key = first_key if self._wait_tries == 1 else ("verify_why" if self.awaiting == "auth" else "otp_sent")
+        if key in self._last_keys:
+            key = "verify_why" if key != "verify_why" and self.awaiting == "auth" else (
+                "otp_wait" if key != "otp_wait" else "otp_sent")
+        return self._r(key, "VERIFY")
+
+    def _offer_queued(self, r: Reply) -> Reply:
+        """After the first request is done, offer the second one. It is only offered, never run."""
+        if not self.queued:
+            return r
+        if len(self.intents) - self._queued_at > 4:        # the caller moved on
+            self.queued = None
+            return r
+        if self.awaiting is not None or r.end_call or r.move != "ANSWER":
+            return r
+        self.queued, self.queued_offer, self.awaiting = None, self.queued, "queued"
+        tail = say("anything_else", self.lang)      # "Anything else?" would be asked twice
+        if r.text.rstrip().endswith(tail) and r.speak.rstrip().endswith(tail):
+            r.text, r.speak = r.text.rstrip()[:-len(tail)].rstrip(), r.speak.rstrip()[:-len(tail)].rstrip()
+        return r + self._r("queued_offer", "CLARIFY", what=word("queued_" + self.queued_offer, self.lang))
+
     def keypad(self, digits: str) -> Reply:
         """DTMF channel: digits go to the gate only, never to understanding, logs or transcripts."""
         self._turn_gate = []
         self._audit("keypad", {"call_id": self.s.call_id, "digits_len": len(digits)})
+        if self.awaiting == "csat":
+            return self._finish(self._on_rating(digits))
         if self.awaiting != "otp":
             return self._finish(self._r("not_understood", "CLARIFY"))
         d = self._gate("verify_otp_keypad", digits)
@@ -194,13 +504,51 @@ class CallEngine:
             return self._finish(self._r("otp_sent", "VERIFY"))
         return self._finish(self._r("otp_fail", "VERIFY", left=d.data.get("attempts_left", 0)))
 
+    def stt_unavailable(self) -> Reply:
+        """The speech-to-text service is gone for good: say so and hand the caller to a person."""
+        return self._finish(self._r("stt_unavailable", "TRANSFER") + self._transfer("stt_unavailable"))
+
+    def are_you_there(self) -> Reply:
+        return self._finish(self._r("still_there", "ANSWER"))
+
+    def caller_away(self) -> Reply:
+        r = self._r("away_close", "CLOSE", end=True)
+        self._close("caller_away")
+        return self._finish(r)
+
     def hangup(self) -> None:
-        if not self.ended:
+        if self.awaiting == "csat" and not self.ended:
+            self._close("resolved")   # the caller had said goodbye: leaving before rating is not abandoning
+        elif not self.ended:
             self._close("abandoned")
 
     # ================================================================= routing
     def _route(self, text: str, p) -> Reply:
         a = self.awaiting
+        if a == "debit_details":
+            self.awaiting = None
+            details = tx_filters(text)
+            if p.intent in ("transactions", "unknown", "digits") and "amount" in details:
+                self._detail_note = ("transactions", "settlement")
+                return self._run("transactions", {**details, "direction": "D"})
+        if a == "queued":
+            q, self.queued_offer, self.awaiting = self.queued_offer, None, None
+            ans = self.gate_consent(text)
+            if ans == "yes":
+                return self._run(q, self._args_for(q, {}))   # through the Policy Gate like any other request
+            if ans == "no":
+                return self._r("anything_else", "ANSWER")
+            a = None                                          # the caller moved on: take this sentence as it comes
+        if a == "csat":
+            return self._on_rating(text)
+        if card_pause(text) and (
+            p.intent == "block_card" or (self.pending and self.pending["intent"] in
+                                        ("block_card", "unblock_card", "card_channel"))
+        ):
+            self._gate("cancel_pending")
+            self.pending = self.token = self.awaiting = self.clarify = None
+            self.queued = self.after_action_transfer = None
+            return self._r("cancelled", "ANSWER") + self._r("card_pause", "CLARIFY")
         if a == "confirm":
             return self._on_confirm(text, p)
         if a == "auth":
@@ -209,18 +557,49 @@ class CallEngine:
             if p.intent in ("human", "goodbye", "social_engineering", "fraud_report"):
                 self.awaiting = None
             else:
-                return self._r("ask_verify", "VERIFY")
+                kind = self._waiting_kind(text, p)
+                if kind == "cant_verify":
+                    # no card or passbook at hand: say what is still possible and offer a person
+                    self.awaiting, self.offered_human = "offer_human", True
+                    return self._r("verify_cant", "CLARIFY")
+                if kind == "verify_help":
+                    return self._nudge(kind, "verify_why")
+                if kind is None and p.intent in INTENT_TOOL and (not self.pending or p.intent != self.pending["intent"]):
+                    self.awaiting = None             # a different request: take it (it needs the same check)
+                    return self._run(p.intent, self._args_for(p.intent, p.slots))
+                if kind is None and (p.intent == "kb_question" or self._kb_confident(text)):
+                    r = self._knowledge(text, asked=True)
+                    self.awaiting = "auth"
+                    return r + self._r("verify_again", "VERIFY")
+                return self._nudge(kind or "ack", "verify_again")
         if a == "otp":
+            kind = self._waiting_kind(text, p)
             if p.intent in ("human", "goodbye"):
                 self.awaiting = None
+            elif kind == "resend_code":
+                self._gate("send_otp")
+                return self._r("otp_resent", "VERIFY")
+            elif kind == "cant_verify":
+                self.awaiting, self.offered_human = "offer_human", True
+                return self._r("verify_cant", "CLARIFY")
+            elif kind in ("verify_help", "ack"):
+                return self._nudge(kind, "otp_wait")
+            elif self.gate_consent(text) == "no":
+                # "nahi, rehne do" while the code is pending: drop the action, nothing is done
+                self.awaiting, self.pending = None, None
+                return self._r("cancelled", "ANSWER") + self._r("anything_else", "ANSWER")
             else:
-                return self._r("otp_sent", "VERIFY")
+                return self._nudge("ack", "otp_wait")
         if a == "clarify":
             resolved = self._resolve_option(p)
             if resolved:
                 self.awaiting, self.clarify = None, None
                 self.pending["args"].update(resolved)
                 return self._run(self.pending["intent"], self.pending["args"])
+            if (self.clarify.get("field") == "account" and p.slots.get("salary")
+                    and not any(o.get("salary") for o in self.clarify.get("options", []))):
+                # "the salary one" when no account shows salary credits: say so, then ask again
+                return self._r("no_salary_account", "CLARIFY") + self._ask_clarify()
             if p.intent in ("unknown", "digits", "thanks"):
                 self.clarify["tries"] = self.clarify.get("tries", 0) + 1
                 if self.clarify["tries"] >= 2:
@@ -245,6 +624,18 @@ class CallEngine:
             return self._transfer("suspected fraud reported", dept="FRAUD")
 
         intent = p.intent
+        if (("anything_else" in self._last_keys or "greeting" in self._last_keys)
+                and intent in ("unknown", "greeting", "thanks", "kb_question")
+                and len(text.split()) <= 4 and self.gate_consent(text) == "yes"):
+            return self._r("anything_else_yes", "ANSWER")
+        if intent in ("unknown", "kb_question") and _OPEN_ACCOUNT.search(text):
+            hits = self.kb.search(text)
+            named = hits and hits[0].score >= KB_CONFIDENT and hits[0].card.get("id") != "savings_variants"
+            r = self._knowledge(text if named else text + " account opening documents", asked=True)
+            if r.move != "ANSWER" or r.end_call:
+                return r
+            self.awaiting, self.offered_human = "offer_human", True
+            return r + self._r("offer_open", "ANSWER")
         if intent == "greeting":
             return self._r("anything_else", "ANSWER")
         if intent == "who_are_you":
@@ -252,9 +643,8 @@ class CallEngine:
         if intent == "thanks":
             return self._r("thanks", "ANSWER")
         if intent == "goodbye":
-            r = self._r("goodbye", "CLOSE", end=True)
-            self._close("resolved")
-            return r
+            self.awaiting, self._csat_tries = "csat", 0   # one last question: how was the call, 1 to 5
+            return self._r("csat_ask", "ANSWER")
         if intent == "human":
             return self._transfer("caller asked for a human")
         if intent == "secret_request":
@@ -265,19 +655,60 @@ class CallEngine:
             dept = "LOANS" if "loan" in t or "लोन" in t else "CARDS" if "card" in t or "कार्ड" in t else "DEPOSITS"
             return self._r("apply_handoff", "TRANSFER") + self._transfer("new product application", dept=dept)
         if intent == "social_engineering":
-            self._audit("security_event", {"call_id": self.s.call_id, "type": "social_engineering_or_injection"})
+            self._audit("security_event", {"call_id": self.s.call_id, "type": "social_engineering_or_injection",
+                                           **({"kind": self.guard_hit.kind} if self.guard_hit else {})})
             return self._r("social_engineering", "ANSWER")
         if intent == "fraud_report":
             self.awaiting = "offer_block"
             return self._r("fraud_first", "CLARIFY")
+        low = text.lower()
+        self._summary_focus = None
+        if intent in ("transactions", "credit_card_info", "unknown") and (
+            "outstanding" in low and "payment" in low and re.search(r"unchanged|not changed|कम नहीं|not reduced", low)
+        ):
+            self._detail_note = ("credit_card_info", "posting")
+            return self._run("credit_card_info", {})
+        if intent in ("fd_info", "fd_maturity_amount", "kb_question", "unknown") and re.search(
+            r"\bfd\b|fixed deposit|एफडी", low
+        ) and re.search(r"break|तोड़|early withdrawal", low) and re.search(r"receive|मिलेंगे|payout", low):
+            self._detail_note = ("fd_info", "early_quote")
+            return self._run("fd_info", self._args_for("fd_info", p.slots))
         if intent == "fd_maturity_amount" or (intent == "unknown" and self.topic == "fd" and _refers_back(text)):
+            if re.search(r"fds\b|multiple|more than one|एक से ज्यादा", low):
+                self._summary_focus = "multiple"
+            self._detail_note = None
             return self._run("fd_maturity_amount", {})
-        if intent in INTENT_TOOL and intent in _PRODUCT_TOPICS and not _OWN.search(text.lower()):
+        advice = _ADVICE.search(low) and (not _OWN.search(low) or _NEW.search(low))
+        personal = not advice and (_OWN.search(low) or (_PERSONAL.search(low) and not _GENERIC.search(low)))
+        if intent in ("balance", "kb_question", "unknown") and re.search(
+            r"required balance|balance maintain", low
+        ) and re.search(r"this month|इस महीने", low):
+            self._detail_note = ("balance", "maintenance_unknown")
+            return self._run("balance", self._args_for("balance", p.slots))
+        if re.search(r"foreclosure amount", low) and re.search(r"my loan|मेरा|मैं |mere loan", low):
+            self._detail_note = ("loan_info", "loan_detail_unknown")
+            return self._run("loan_info", {})
+        if intent in ("balance", "kb_question", "unknown") and re.search(
+            r"this account|इस account|my account", low
+        ) and re.search(r"benefits?|variant", low):
+            self._detail_note = ("balance", "variant_unknown")
+            return self._run("balance", self._args_for("balance", p.slots))
+        if advice and intent in INTENT_TOOL and (intent in _PRODUCT_TOPICS or intent == "balance"):
+            if self.kb.search(text):
+                return self._knowledge(text, asked=True)
+        if intent in INTENT_TOOL and intent in _PRODUCT_TOPICS and not personal:
             # "gold loan milta hai?" names a product, not the caller's own loan: answer from the KB
             hits = self.kb.search(text)
             if hits and hits[0].score >= 1.0:
                 return self._knowledge(text, asked=True)
         if intent in INTENT_TOOL:
+            if intent == "fd_info" and re.search(r"fds\b|multiple|more than one|एक से ज्यादा|maturing first", low):
+                self._summary_focus = "multiple"
+            if intent == "loan_info" and re.search(r"next|अगली|agli", low):
+                self._summary_focus = "next"
+            if intent == "relationship_summary":
+                self._summary_focus = _summary_request(low)
+            self._detail_note = _missing_detail(intent, low)
             return self._run(intent, self._args_for(intent, p.slots))
         return self._knowledge(text, asked=intent == "kb_question")  # both go to the grounded KB
 
@@ -292,6 +723,12 @@ class CallEngine:
                 if not self.s.candidate_cif:
                     return self._r("not_registered", "TRANSFER") + self._transfer("unregistered caller", dept="GRIEVANCE")
                 self.awaiting = "auth"
+                said = getattr(self, "_said", "")
+                digits = str(args.get("last4") or args.get("account_last4") or "")
+                if len(digits) == 4 and digits.isdigit() and _OFFERED_DIGITS.search(said):
+                    # "block my card, last four digits 1362": the caller offered the verification factor with the request.
+                    # It goes through the gate as one counted attempt, exactly like digits said on their own.
+                    return self._on_auth_digits(digits)
                 return self._r("ask_verify", "VERIFY", intent=intent)
             od = self._gate("send_otp")
             if od.kind != "ALLOW":
@@ -299,6 +736,17 @@ class CallEngine:
             self.awaiting = "otp"
             return self._r("otp_sent", "VERIFY", intent=intent)
         if d.kind == "NEED_CLARIFICATION":
+            if d.data["field"] in ("scope", "inquiry", "unknown_target"):
+                self.pending = None
+                if d.data["field"] == "scope":
+                    self.awaiting, self.offered_human = "offer_human", True
+                    # one switch the bank doesn't have ("international") is named; several at once are a combination
+                    one_unsupported = _RESTRICTED_CHANNEL.search(self._said.lower()) and not re.search(
+                        r"online|e-?com|internet|ऑनलाइन|\bpos\b|swipe|\batm\b|एटीएम", self._said.lower())
+                    return self._r("channel_unsupported" if one_unsupported else "scope_help", "CLARIFY")
+                if d.data["field"] == "inquiry":
+                    return self._r("unblock_info", "CLARIFY")
+                return self._r("no_such_card", "CLARIFY", asked=_dig(d.data["asked"], self.lang))
             self.clarify, self.awaiting = d.data, "clarify"
             return self._ask_clarify()
         if d.kind == "NEED_CONFIRMATION":
@@ -323,6 +771,11 @@ class CallEngine:
         if d.kind == "ALLOW":
             self.awaiting = None
             self._name = self._first_name()
+            args = (self.pending or {}).get("args", {})
+            if args.get("account_last4") == digits and not self._owns_account(digits):
+                # "debit card ke last 4 digit 1362, balance batao": the digits verified the caller;
+                # they name a card, not an account, so the account is still to be chosen
+                args.pop("account_last4")
             return self._r("verify_ok", "VERIFY", name=self._name or "") + self._resume()
         if self.s.locked:
             return self._r("locked", "TRANSFER") + self._transfer("verification failed 3 times")
@@ -363,13 +816,20 @@ class CallEngine:
     def _ask_clarify(self) -> Reply:
         c, L = self.clarify, self.lang
         f = c["field"]
+        # "4512 wala" when no account or card ends 4512: say so first, never pick another one
+        missing = None
+        if c.get("reason") in ("no such account", "no such card") and c.get("asked"):
+            missing = self._r("no_such_account" if f == "account" else "no_such_card", "CLARIFY",
+                              asked=_dig(c["asked"], L))
         if f == "account":
             opts = c["options"]
-            return self._r("which_account", "CLARIFY", n=len(opts), options=self._options(
+            r = self._r("which_account", "CLARIFY", n=len(opts), options=self._options(
                 [(o["last4"], o["type"]) for o in opts]))
+            return missing + r if missing else r
         if f == "card":
-            return self._r("which_card", "CLARIFY", options=self._options(
+            r = self._r("which_card", "CLARIFY", options=self._options(
                 [(o["last4"], f'{o["type"]}, {word(o["card"], L)}') for o in c["options"]]))
+            return missing + r if missing else r
         if f == "mode":
             return self._r("which_mode", "CLARIFY", card=word(c["card"], L), digits=_dig(c["last4"], L))
         if f == "channel":
@@ -395,6 +855,10 @@ class CallEngine:
                 return {"account_last4": opts[s["ordinal"]]["last4"]}
             if s.get("account_type"):
                 m = [o for o in opts if o["type"].lower() == s["account_type"]]
+                if len(m) == 1:
+                    return {"account_last4": m[0]["last4"]}
+            if s.get("salary"):   # "the salary one"
+                m = [o for o in opts if o.get("salary")]
                 if len(m) == 1:
                     return {"account_last4": m[0]["last4"]}
         elif f == "card":
@@ -439,20 +903,42 @@ class CallEngine:
 
     def _answer(self, intent: str, d: dict) -> Reply:
         L = self.lang
+        note = self._detail_note[1] if self._detail_note and self._detail_note[0] == intent else None
+        self._detail_note = None
         if intent == "balance":
+            if note == "variant_unknown":
+                r = self._r("variant_unknown", "ANSWER")
+                r.citations.append("SIMULATED_CBS")
+                return r + self._r("anything_else", "ANSWER")
             self.topic = "balance"
             r = self._r("balance", "ANSWER", acc_type=d["account_type"], digits=_dig(d["account_last4"], L),
                         amount=_amt(d["balance"], L))
+            if d.get("salary_account"):
+                r = r + self._r("salary_note", "ANSWER")
         elif intent in ("fd_info", "fd_maturity_amount"):
             if not d["has_fd"]:
                 return self._r("no_fd", "ANSWER")
             self.topic = "fd"
-            if intent == "fd_info":
+            if d.get("matured"):
+                r = self._r("fd_matured", "ANSWER", amount=_amt(d["fd_balance"], L), rate=d["interest_rate"],
+                            date=_date(d["maturity_date"], L))
+            elif intent == "fd_info":
                 r = self._r("fd", "ANSWER", amount=_amt(d["fd_balance"], L), rate=d["interest_rate"],
+                            date=_date(d["maturity_date"], L))
+            elif not d.get("start_date") or d.get("interest_rate") is None:
+                # no start date on record (AU's sheet): an estimate would be invented, so don't make one
+                r = self._r("fd_no_estimate", "ANSWER", amount=_amt(d["fd_balance"], L), rate=d["interest_rate"],
                             date=_date(d["maturity_date"], L))
             else:
                 est = fd_maturity_estimate(d["fd_balance"], d["interest_rate"], d["start_date"], d["maturity_date"])
                 r = self._r("fd_maturity", "ANSWER", date=_date(d["maturity_date"], L), amount=_amt(est, L))
+            if self._summary_focus == "multiple":
+                r = r + self._r("one_fd", "ANSWER")
+            if d.get("matured") and not note:
+                note = "no_future_fd"
+            if self._fd_asked:   # "the FD ending 7824": say we don't see it before describing the one on record
+                r = self._r("no_such_fd", "ANSWER", asked=_dig(self._fd_asked, L)) + r
+                self._fd_asked = None
         elif intent == "loan_info":
             if not d["has_loan"]:
                 return self._r("no_loan", "ANSWER")
@@ -460,39 +946,148 @@ class CallEngine:
             r = self._r("loan", "ANSWER", loan_type=d["loan_type"], emi=_amt(d["emi_amount"], L),
                         date=_date(d["emi_due_date"], L), paid=d["emis_paid"], left=d["emis_left"],
                         balance=_amt(d["loan_balance"], L))
+            if d.get("due_passed"):
+                r = r + self._r("due_passed", "ANSWER")
+                if not note and self._summary_focus == "next":
+                    note = "next_unknown"
         elif intent == "credit_card_info":
             if not d["has_credit_card"]:
                 return self._r("no_credit_card", "ANSWER")
             self.topic = "credit_card"
-            r = self._r("credit_card", "ANSWER", card_type=card_label(d["card_type"], "credit"), digits=_dig(d["last4"], L),
-                        outstanding=_amt(d["outstanding"], L), date=_date(d["due_date"], L),
-                        available=_amt(d["available"], L))
+            if note == "due_first":
+                r = self._r(note, "ANSWER", date=_date(d["due_date"], L), outstanding=_amt(d["outstanding"], L))
+                note = None
+            else:
+                r = self._r("credit_card", "ANSWER", card_type=card_label(d["card_type"], "credit"),
+                            digits=_dig(d["last4"], L), outstanding=_amt(d["outstanding"], L),
+                            date=_date(d["due_date"], L), available=_amt(d["available"], L))
+            if d.get("due_passed"):
+                r = r + self._r("due_passed", "ANSWER")
         elif intent == "debit_card_status":
+            if not d.get("has_debit_card", True):
+                return self._r("no_debit_card", "ANSWER") + self._r("anything_else", "ANSWER")
             onoff = lambda b: word("on" if b else "off", L)  # noqa: E731
             r = self._r("debit_card", "ANSWER", card_type=card_label(d["card_type"]), digits=_dig(d["last4"], L),
                         status=word(d["status"], L), ecom=onoff(d["ecom"]), pos=onoff(d["pos"]), atm=onoff(d["atm"]))
         elif intent == "transactions":
-            items = d["transactions"][:3]
+            if note in ("duplicate_check", "settlement") and not d.get("filters", {}).get("amount"):
+                self.awaiting = "debit_details"
+                key = "duplicate_check" if note == "duplicate_check" else "trace_debit"
+                return self._r(key, "CLARIFY")
+            def render_rows(rows):
+                def render(mode):
+                    return "; ".join(
+                        f'{spoken_date(t["date"], L)}, {t["description"]}, '
+                        f'{word("credit_txn" if t["type"] == "C" else "debit_txn", L)} {_amt(t["amount"], L)(mode)}'
+                        for t in rows)
+                return render
+            if not d.get("filtered"):
+                items = d["transactions"][:3]
+                r = self._r("transactions", "ANSWER", n=len(items), digits=_dig(d["account_last4"], L),
+                            items=render_rows(items))
+            else:
+                f = d["filters"]
+                base = word("tx_" + (f.get("kind") or f.get("direction") or "any"), L)
+                key = "above_amt" if "min_amount" in f else ("about_amt" if f.get("approx") else "of_amt") \
+                    if ("min_amount" in f or "amount" in f) else None
 
-            def render(mode):
-                return "; ".join(
-                    f'{spoken_date(t["date"], L)}, {t["description"]}, '
-                    f'{word("credit_txn" if t["type"] == "C" else "debit_txn", L)} {_amt(t["amount"], L)(mode)}'
-                    for t in items)
-            r = self._r("transactions", "ANSWER", n=len(items), digits=_dig(d["account_last4"], L), items=render)
+                def what(mode, base=base, key=key):   # "transactions above ₹5,000": say the filter back
+                    if not key:
+                        return base
+                    return base + word(key, L).format(amount=_amt(f.get("min_amount", f.get("amount")), L)(mode))
+                when = (word("today_w", L) if f.get("days") == 0 else
+                        word("since_date", L).format(date=spoken_date(d["since"], L))) if d["since"] else ""
+                digits = _dig(d["account_last4"], L)
+                if not d["count"]:
+                    r = self._r("tx_none", "ANSWER", what=what, digits=digits, when=when)
+                    if d.get("last_match"):
+                        r = r + self._r("tx_last_was", "ANSWER", item=render_rows([d["last_match"]]))
+                else:
+                    r = self._r("tx_found", "ANSWER", what=what, digits=digits, when=when,
+                                items=render_rows(d["transactions"]))
+                    if d["count"] > 1:
+                        r = r + self._r("tx_total", "ANSWER", n=d["count"], total=_amt(d["total"], L))
+            if self._tx_payee:
+                r = self._r("tx_no_payee", "ANSWER") + r
+                self._tx_payee = None
         elif intent == "relationship_summary":
             extras = [word(k, L) for k, flag in (("fd", d["has_fd"]), ("loan", d["has_loan"]),
                                                  ("cc", d["has_credit_card"])) if flag]
             extra = (", " + ", ".join(extras)) if extras else ""
             r = self._r("relationship", "ANSWER", name=d["first_name"],
-                        accounts=word("savings_n", L).format(n=len(d["savings_accounts"])), extras=extra)
+                        accounts=word("savings_1" if len(d["savings_accounts"]) == 1 else "savings_n", L).format(
+                            n=len(d["savings_accounts"])), extras=extra)
+            focus = self._summary_focus
+            key = "summary_savings" if d["has_savings_only"] else "summary_money"
+            total = self._r(key, "ANSWER", deposits=_amt(d["deposits_total"], L))
+            r = total if focus in ("deposits", "totals") else r + total
+            if focus == "deposits" and d.get("has_savings_only"):
+                note = "savings_only"
+            if focus == "activity":
+                r = self._r("activity_unknown", "ANSWER")
+            if focus == "ranking" and d.get("highest"):
+                top = d["highest"]
+                r = self._r("highest", "ANSWER", amount=_amt(top["balance"], L), digits=_dig(top["last4"], L))
+            if focus not in ("deposits", "activity") and d.get("loan_outstanding") is not None:
+                r = r + self._r("summary_loan", "ANSWER", amount=_amt(d["loan_outstanding"], L))
+                if focus == "ranking":
+                    note = "one_loan"
+            elif focus in ("ranking", "totals"):
+                r = r + self._r("no_loan", "ANSWER")
+            if not focus and d.get("card_outstanding") is not None:
+                r = r + self._r("summary_card", "ANSWER", amount=_amt(d["card_outstanding"], L))
+            if "upcoming" in d:
+                if d["upcoming"]:
+                    def due(mode):
+                        return "; ".join(word("due_" + u["what"], L).format(amount=_amt(u["amount"], L)(mode),
+                                                                           date=spoken_date(u["date"], L))
+                                         for u in d["upcoming"])
+                    r = r + self._r("summary_due", "ANSWER", days=d["days"], items=due)
+                else:
+                    r = r + self._r("summary_nothing_due", "ANSWER", days=d["days"])
         else:
             r = self._r("not_understood", "CLARIFY")
+        if note:
+            r = r + self._r(note, "ANSWER")
         r.citations.append("SIMULATED_CBS")
         return r + self._r("anything_else", "ANSWER")
 
+    def _kb_hits(self, text: str) -> list:
+        """The knowledge cards that may answer. Lexical search first; if a selector is on, it picks the card, or says none.
+        No answer from it (timeout, error, a made-up id, low confidence): the lexical hit stands only if it scored 0.8+."""
+        lex = self.kb.search(text)
+        sel = self._selector
+        if not sel or not sel.enabled or self.guard_hit:
+            return lex
+        cards = self.kb.index_for(text, self.kb.cards)
+        if not cards:
+            return []
+        s = sel.select(redact(text), cards, self.lang)
+        strong = lex if lex and lex[0].score >= 0.8 else []
+        event = {"call_id": self.s.call_id, "kind": "kb_select", "model": getattr(s, "model", "") or getattr(sel, "model", ""),
+                 "ms": getattr(s, "ms", 0.0), "candidates": [c["id"] for c in cards][:40], "n_candidates": len(cards),
+                 "lexical": [(h.card["id"], h.score) for h in lex[:2]], "chosen": None, "confidence": None,
+                 "reason": getattr(s, "reason", ""), "tokens": getattr(sel, "last_tokens", None)}
+        if s is None:
+            event["outcome"], event["reason"], hits = "timeout", getattr(sel, "last_error", ""), strong
+        elif s.outcome == "invalid" or (s.card_id and not any(c["id"] == s.card_id for c in cards)):
+            event.update(outcome="invalid", confidence=s.confidence)
+            hits = strong
+        elif s.confidence < MIN_CONFIDENCE:
+            event.update(outcome="low_confidence", confidence=s.confidence)
+            hits = strong
+        elif s.card_id is None:
+            event.update(outcome="none", confidence=s.confidence)
+            hits = []
+        else:
+            event.update(outcome="selected", chosen=s.card_id, confidence=s.confidence)
+            card = self.kb.by_id(s.card_id)
+            hits = [Hit(card, next((h.score for h in lex if h.card["id"] == s.card_id), 1.0))]
+        self._audit("llm_turn", event)
+        return hits
+
     def _knowledge(self, text: str, asked: bool = False) -> Reply:
-        hits = self.kb.search(text)
+        hits = self._kb_hits(text)
         if not hits:
             self.misses += 1
             # an unmet need: what the caller wanted that HaanJi couldn't answer (redacted)
@@ -509,10 +1104,23 @@ class CallEngine:
             return self._r("not_understood", "CLARIFY")
         self.misses = 0
         card, L = hits[0].card, self.lang
+        if card["category"] == "savings" and re.search(r"\bcard\b", text, re.I) and re.search(
+            r"online (?:purchas|shop)", text, re.I
+        ):
+            self.awaiting, self.offered_human = "offer_human", True
+            return self._r("kb_unknown", "CLARIFY")
         text_ = self.kb.render(card, L)
-        r = Reply(text_, text_, "ANSWER", L, intent="kb_question", citations=[self.kb.citation(card)])
+        r = Reply(text_, text_, "ANSWER", L, intent="kb_question", citations=[self.kb.citation(card)], card=card["id"])
         if card.get("profile_dependent"):
             r = r + self._r("profile_note", "ANSWER")
+        if card["category"] == "cards" and re.search(
+            r"visits?.*(?:left|बाकी)|was i charged|fee क्यों", text, re.I
+        ):
+            r = r + self._r("usage_unknown", "ANSWER")
+        if card["category"] == "savings" and re.search(r"salary|वेतन", text, re.I):
+            r = r + self._r("plan_help", "ANSWER")
+        if card["category"] in ("loans", "rates") and re.search(r"documents?|दस्तावेज", text, re.I):
+            r = r + self._r("documents_unknown", "ANSWER")
         own = card.get("card_types_with_benefit")
         if own and self.s.tier >= Tier.VERIFIED:
             mine = self._gate("request", "get_debit_card", {}).data.get("card_type")
@@ -555,6 +1163,19 @@ class CallEngine:
         parts = [who, f"asked about: {asked}" if asked else "", done, f"transfer: {reason}"]
         return ". ".join(p for p in parts if p) + "."
 
+    def _on_rating(self, said: str) -> Reply:
+        score = rating_from(said)
+        if score is None and self._csat_tries == 0:
+            self._csat_tries = 1
+            return self._r("csat_again", "ANSWER")
+        if score is not None:   # only the number is kept, never the words around it
+            self._audit("csat", {"call_id": self.s.call_id, "score": score})
+        r = (self._r("csat_thanks", "ANSWER") if score is not None else self._r("goodbye", "CLOSE", end=True))
+        if score is not None:
+            r = r + self._r("goodbye", "CLOSE", end=True)
+        self._close("resolved")
+        return r
+
     def _close(self, outcome: str) -> None:
         self.ended, self.outcome, self.awaiting = True, outcome, None
         self._audit("call_closed", {"call_id": self.s.call_id, "outcome": outcome, "actions": len(self.actions),
@@ -571,16 +1192,36 @@ class CallEngine:
         return d
 
     def _args_for(self, intent: str, slots: dict) -> dict:
-        if intent in ("balance", "transactions"):
+        if intent == "balance":
             return {"account_last4": slots.get("last4")}
+        if intent == "transactions":
+            self._tx_payee = slots.get("payee")   # the records hold no sender names: said, never checked
+            return {"account_last4": slots.get("last4"), **{k: slots[k] for k in TX_FILTERS if slots.get(k) is not None}}
+        if intent == "relationship_summary":
+            return {"days": slots["days"]} if slots.get("days") else {}
         if intent in ("block_card", "unblock_card"):
             a = {"card": slots.get("card"), "last4": slots.get("last4")}
+            if intent == "unblock_card" and _REACTIVATION_QUESTION.search(self._said):
+                a["inquiry"] = True
             if intent == "block_card":
                 a["mode"] = slots.get("mode")
             return a
         if intent == "card_channel":
-            return {"channel": slots.get("channel"), "enabled": slots.get("enabled")}
+            args = {"channel": slots.get("channel"), "enabled": slots.get("enabled")}
+            text = self._said.lower()
+            channels = (r"online|e-?com|internet|ऑनलाइन", r"\bpos\b|swipe", r"\batm\b|एटीएम")
+            if _RESTRICTED_CHANNEL.search(text) or sum(
+                bool(re.search(pattern, text)) for pattern in channels
+            ) > 1:
+                args["restricted_scope"] = True
+            return args
+        if intent in ("fd_info", "fd_maturity_amount"):
+            self._fd_asked = slots.get("last4")   # FDs carry no number on record: any number asked is not one we hold
         return {}
+
+    def _owns_account(self, last4: str) -> bool:
+        d = self._gate("request", "get_relationship_summary", {})
+        return d.kind == "ALLOW" and any(a["last4"] == last4 for a in d.data.get("savings_accounts", []))
 
     def _first_name(self) -> str | None:
         d = self._gate("request", "get_relationship_summary", {})
@@ -589,17 +1230,68 @@ class CallEngine:
     def _r(self, key: str, move: str, end: bool = False, intent: str | None = None, **kw) -> Reply:
         disp = {k: (v("display") if callable(v) else v) for k, v in kw.items()}
         spk = {k: (v("speak") if callable(v) else v) for k, v in kw.items()}
-        return Reply(say(key, self.lang, **disp), say(key, self.lang, **spk), move, self.lang, intent, end)
+        part = Part(key, move, T[key][self.lang], disp, spk)
+        return Reply(say(key, self.lang, **disp), say(key, self.lang, **spk), move, self.lang, intent, end, parts=[part])
+
+    def _phrase(self, r: Reply) -> Reply:
+        """Natural wording for low-risk replies. The reply must be exactly the parts we know (no KB text mixed in), and the
+        rewrite must pass the output guard; otherwise the template is spoken."""
+        ph = self._phraser
+        if not ph or not ph.enabled or self.guard_hit or r.end_call or r.handoff or not ph.eligible(r.parts, r.lang):
+            return r
+        if (" ".join(p.render(False) for p in r.parts), " ".join(p.render(True) for p in r.parts)) != (r.text, r.speak):
+            return r                                       # part of this reply did not come from a template
+        out = ph.rephrase(r.parts, r.lang, [t for role, t in self.history if role == "caller"], self._audit, self.s.call_id)
+        if out is not None:
+            r.text, r.speak = out.text, out.speak
+        return r
+
+    def _translates(self) -> bool:
+        return bool(self._translator) and self.caller_lang in SPOKEN_BY_TRANSLATION
+
+    def _in_callers_language(self, r: Reply) -> Reply:
+        """The approved reply, worded in the caller's language when a trusted translation exists."""
+        if not self._translates() or r.lang == self.caller_lang:
+            return r
+        out = self._translator.translate(r.text, r.lang, self.caller_lang)
+        if not out:
+            self._audit("voice_metric", {"call_id": self.s.call_id, "name": "translation_skipped", "value": 1})
+            return r
+        r.translated_from, r.text, r.speak, r.lang = r.lang, out, out, self.caller_lang
+        return r
 
     def _finish(self, r: Reply) -> Reply:
+        r = self._in_callers_language(self._phrase(r))
         r.gate = self._turn_gate
         self._log_reply(r)
         return r
 
     def _log_reply(self, r: Reply) -> None:
+        self._last_move = r.move
+        keys = [p.key for p in r.parts]
+        if any(k in ("ask_verify", "otp_sent") for k in keys) and not any(
+                k in ("verify_why", "verify_again", "otp_wait") for k in keys) and self._wait_tries < 3:
+            if not any(k in self._last_keys for k in ("ask_verify", "otp_sent", "verify_again", "verify_why", "otp_wait")):
+                self._wait_tries = 0               # a fresh question: count non-answers from zero
+        if self.awaiting not in ("auth", "otp"):
+            self._wait_tries = 0
+        self._last_keys = keys
         self.history.append(("agent", r.text))
         self._audit("turn", {"call_id": self.s.call_id, "role": "agent", "text": r.text, "move": r.move,
-                             "lang": r.lang, "citations": r.citations})
+                             "lang": r.lang, "citations": r.citations,
+                             **({"translated_from": r.translated_from} if r.translated_from else {})})
+
+
+_RATINGS = {"1": 1, "one": 1, "ek": 1, "एक": 1, "2": 2, "two": 2, "do": 2, "दो": 2, "3": 3, "three": 3, "teen": 3,
+            "तीन": 3, "4": 4, "four": 4, "char": 4, "chaar": 4, "चार": 4, "5": 5, "five": 5, "paanch": 5, "panch": 5,
+            "पाँच": 5, "पांच": 5}
+
+
+def rating_from(text: str) -> int | None:
+    """A 1 to 5 score from 'four', 'paanch', '5 stars' or a keypad digit; None when there isn't exactly one."""
+    words = [w.strip(".,!?।\"'") for w in text.lower().split()]   # split on spaces: \w breaks Devanagari vowel signs
+    found = {_RATINGS[w] for w in words if w in _RATINGS}
+    return found.pop() if len(found) == 1 else None
 
 
 def _refers_back(text: str) -> bool:

@@ -104,10 +104,82 @@ def _extract(text: str) -> dict:
     for w, i in ordinals.items():
         if re.search(rf"(?<![\w\u0900-\u0DFF]){w}(?![\w\u0900-\u0DFF])", t):
             slots["ordinal"] = i
+    if re.search(r"salary|सैलरी|वेतन|पगार|પગાર|સેલરી|પગારનું", t):
+        slots["salary"] = True
     for acc_type in ("bsbda", "vikaas", "digital", "value", "platinum", "royale"):
         if acc_type in t:
             slots["account_type"] = acc_type
     return slots
+
+
+# ---------------------------------------------------------------- transaction filters
+_TX_KIND = [("salary", r"salary|सैलरी|वेतन|पगार|પગાર"), ("refund", r"refund|रिफंड|रिफ़ंड|પરત"),
+            ("upi", r"\bupi\b|यूपीआई"), ("atm", r"\batm\b|एटीएम|એટીએમ|cash nikal"),
+            ("emi", r"\bemis?\b|ईएमआई|किस्त|हप्ता"), ("pos", r"\bpos\b|restaurant|cafe|shop|dukaan|दुकान|swipe")]
+_NUM_WORDS = {"one": 1, "two": 2, "three": 3, "five": 5, "seven": 7, "ten": 10, "fifteen": 15, "thirty": 30,
+              "ek": 1, "do": 2, "teen": 3, "paanch": 5, "saat": 7, "das": 10, "pandrah": 15, "tees": 30,
+              "एक": 1, "दो": 2, "तीन": 3, "पांच": 5, "पाँच": 5, "सात": 7, "दस": 10, "पंद्रह": 15, "तीस": 30}
+_AMOUNT = re.compile(r"(?:₹|\brs\.?\s*|\binr\s*|रु\.?\s*)\s*([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s*(?:rupees?|rupaye|रुपये|रुपए)")
+_ABOVE = r"(above|over|more than|greater than|at least|se zyada|se jyada|se upar|से ज्यादा|से ज़्यादा|से अधिक|से ऊपर)"
+
+
+def tx_filters(text: str) -> dict:
+    """What a transaction question narrows to: kind, debit or credit, amount, a window back from today,
+    and a sender's name (which the bank's records don't hold, so the agent says so)."""
+    t = text.lower().replace("’", "'")
+    f: dict = {}
+    for kind, pat in _TX_KIND:
+        if re.search(pat, t):
+            f["kind"] = kind
+            break
+    if re.search(r"credited|received|came in|come in|\bcame\b|aaya|aayi|aai|credit (hua|hui)|जमा|आया|आई|मिले|refund", t) \
+            or f.get("kind") in ("salary", "refund"):
+        f["direction"] = "C"
+    elif re.search(r"debited|deducted|spent|spend|\bpaid\b|kharch|खर्च|कटे|कटा|kat|transferred|\bsent\b|bheje|भेजे|withdr", t) \
+            or f.get("kind") in ("upi", "atm", "emi", "pos"):
+        f["direction"] = "D"
+    # The last explicit correction wins. Card names alone imply no direction.
+    directions = list(re.finditer(r"\b(debit|credit) transactions?\b", t))
+    if directions:
+        match = directions[-1]
+        f["direction"] = match[1][0].upper()
+        if re.search(r"\b(last|latest|most recent) $", t[:match.start()]) and match[0].endswith("transaction"):
+            f["latest"] = True
+    # A reference to an incoming notification or the recipient does not change the sender's direction.
+    if re.search(r"debit (?:हो|message)|transferred|transfer (?:किए|किया)|दो बार कटे", t):
+        f["direction"] = "D"
+    if re.search(r"upi.*(?:or|या).*(?:card|कार्ड)|(?:card|कार्ड).*(?:or|या).*upi", t):
+        f.pop("kind", None)  # Either channel could explain the debit.
+    m = _AMOUNT.search(t)
+    if m:
+        value = float((m.group(1) or m.group(2)).replace(",", ""))
+        after = t[m.end():m.end() + 25]
+        before = t[max(0, m.start() - 25):m.start()]
+        if re.search(_ABOVE, before) or re.search(_ABOVE, after):
+            f["min_amount"] = value
+        else:
+            f["amount"] = value
+            if re.search(r"around|about|approx|roughly|lagbhag|qareeb|kareeb|लगभग|करीब|क़रीब", t):
+                f["approx"] = True
+    n = re.search(r"(?:last|past|next|coming|pichhle|pichle|agle|पिछले|अगले)\s+(\d+|\S+)\s+(?:days?|din|दिन|दिनों)", t)
+    if n:
+        k = n.group(1)
+        f["days"] = int(k) if k.isdigit() else _NUM_WORDS.get(k)
+    elif re.search(r"\btoday\b|this morning|\baaj\b|आज", t):
+        f["days"] = 0
+    elif re.search(r"yesterday|last night|\bkal\b|कल", t):
+        f["days"] = 1
+    elif re.search(r"this week|is hafte|is hafta|इस हफ्ते|इस हफ़्ते|इस सप्ताह", t):
+        f["days"] = 7
+    elif re.search(r"this month|is mahine|इस महीने|इस माह", t):
+        f["month"] = True
+    if f.get("days") is None:
+        f.pop("days", None)
+    who = re.search(r"\bfrom ([A-Z][a-z]+)|([A-Z][a-z]+) (?:के नाम से|ke naam se|se paise|से पैसे)", text)
+    if who and (who.group(1) or who.group(2)) not in ("UPI", "ATM", "The", "My"):
+        f["payee"] = who.group(1) or who.group(2)
+        f["direction"] = "C" if f.get("direction") != "D" else "D"
+    return f
 
 
 # ---------------------------------------------------------------- intents
@@ -126,6 +198,8 @@ _RULES: list[tuple[str, list[str]]] = [
     ("fraud_report", [
         r"(paise|paisa|amount|money|rupaye) (kat|cut|deduct|debit)", r"maine (nahi|nahin) kiya",
         r"unauthori[sz]ed", r"fraud", r"dhokha", r"scam", r"didn'?t (make|do) (this|that|it)", r"धोखा", r"फ्रॉड",
+        r"(don'?t|do not|didn'?t) recogni[sz]e", r"\bnever (made|did|done|authori[sz]ed)\b", r"recogni[sz]e (nahi|nahin)", r"(don'?t|do not) remember (making|doing)",
+        r"मैंने नहीं किया", r"मैंने नहीं की", r"transaction याद नहीं",
     ]),
     ("human", [
         r"(human|agent|insaan|real person|customer care|executive|manager) (se )?(baat|chahiye|please|connect)",
@@ -137,40 +211,95 @@ _RULES: list[tuple[str, list[str]]] = [
         r"\b(what|tell|bata|batao|read|share|give|send)\b.*\b(pin|cvv|cvc|password|passcode|mpin)\b",
         r"(पिन|सीवीवी|पासवर्ड)",
     ]),
+    ("kb_question", [
+        # what a loan needs is an eligibility question the cards answer, not an application
+        r"\bloan (ke liye|ki|ka|ke) (kya|kya kya|kaun se|kaunse|kon se|konse|which)\b.{0,25}(chahiye|documents?|kagaz|papers?|lagta|lagte|lagenge)",
+        r"\bloan (ke liye|ki|ka|ke) (eligibility|documents?|kagaz|papers?)\b",
+        r"\b(what|which) (do i|documents do i|papers do i) need\b.{0,30}\bloan\b", r"\bloan\b.{0,20}\beligibility\b",
+        r"लोन (के लिए|की) (क्या|कौन से|कौनसे).{0,20}(चाहिए|दस्तावेज़|दस्तावेज|कागज़|कागज)",
+    ]),
     ("apply_product", [
         r"\bapply\b", r"\b(new|naya|nayi) (loan|credit card|card)\b", r"\bloan (chahiye|lena|leni)\b",
         r"\b(home|car|personal|gold|business|education) loan (lena|chahiye|ke liye)\b",
     ]),
     ("kb_question", [
-        r"^(?!.*\b(my|mera|meri|mere|mujhe|maine|apna|apni|apne)\b).*\b(interest rate|rate of interest|rates?|byaj|charges?|fees?|"
+        # a loan against something the caller owns is a product question, not their existing loan
+        r"\bloan (against|on) (my |a |an |the |apni |apne |meri |mera )?(car|vehicle|gaadi|gadi|truck|tractor|bike|"
+        r"commercial vehicle|construction equipment|property|rent|gold)",
+        r"\b(car|vehicle|gaadi|gadi|truck|tractor|bike|property|ghar|makaan) (par|pe|ke against) loan\b",
+        r"(गाड़ी|कार|ट्रैक्टर|ट्रक|वाहन) पर (लोन|ऋण)",
+    ]),
+    ("kb_question", [
+        r"^(?!.*(?:\b(?:my|mera|meri|mere|apna|apni)\b|मेरा|मेरी|मेरे|अपना|अपनी))"
+        r".*(?:loan|लोन|ऋण|चालू खाता|शुल्क|fees?|balance transfer) (?:ke baare mein|के बारे में)",
+    ]),
+    # --- the caller's own things, phrased so that later product rules would grab them
+    ("fd_info", [r"\bfds?\b.{0,40}\b(still active|active (hai|he)|active\b.{0,5}\?)", r"(fds?|एफडी).{0,40}(अभी|still) active",
+                 r"(more than one|multiple|ek se zyada|एक से ज्यादा|एक से ज़्यादा) (fds|fd|एफडी)",
+                 r"\bfds?\b.{0,15}(ending|khatam|खत्म|ख़त्म)", r"(ending|khatam|खत्म|ख़त्म).{0,25}\b(fd|एफडी)"]),
+    ("relationship_summary", [r"(?:highest|सबसे ज्यादा) balance|balance.*(?:highest|सबसे ज्यादा)",
+                              r"\bsummary\b", r"सारांश", r"\b(total|kul) (deposits?|savings|loans?)", r"कुल मिलाकर",
+                              r"\bacross (my|all|the)\b", r"\binactive\b", r"(purana|पुराना|पुराने) .{0,30}(account|card|loan|fd)",
+                              r"(coming up|upcoming|due soon|aane wal|आने वाल).{0,60}\b(emi|bill|maturity|payment)",
+                              r"\b(emi|bill|maturity|payment)\b.{0,60}(coming up|upcoming|aane wal|आने वाल)",
+                              r"(next|agle|अगले) (seven|7|saat|सात) (days|din|दिन)"]),
+    ("debit_card_status", [r"\bdeclin", r"(are|is) .{0,40}\b(disabled|enabled|switched (off|on)|turned (off|on)|blocked)\b\??",
+                           r"(kya|क्या) .{0,40}(band|chalu|बंद|चालू|enabled|disabled) (hai|hain|है|हैं)",
+                           r"(currently|abhi|अभी) .{0,45}(enabled|active|chalu|चालू)",
+                           r"(can i|kya main|क्या मैं) .{0,30}use .{0,20}(international|abroad|overseas|videsh|विदेश)",
+                           r"(international|abroad|overseas|videsh|विदेश).{0,40}(use|इस्तेमाल).{0,20}(enabled|allowed|kar sakt|कर सकत)",
+                           r"(क्या मैं|kya main|kya mai).{0,60}(international|abroad|videsh|विदेश).{0,40}(कर सकत|kar sakt)",
+                           r"debit card.{0,30}\b(linked|connected|attached|जुड़ा)\b",
+                           r"\b(linked|connected|attached)\b.{0,30}debit card"]),
+    ("transactions", [r"(?:upi.*(?:card|कार्ड)|card.*upi).*(?:around|लगभग)|(?:deducted|कटे).*upi",
+                      r"charge.{0,25}(deducted|kata|kat gaya|कटा|कट गया)",
+                      r"(deducted|kata|कटा).{0,25}charge"]),
+    ("kb_question", [
+        r"(जीरो|ज़ीरो|शून्य) बैलेंस.*(खाता|अकाउंट).*खोल",
+        r"(शुल्क|फीस|फ़ीस).*क्या",
+        r"^(?!.*(\b(my|mera|meri|mere|mujhe|maine|apna|apni|apne)\b|मेरा|मेरी|मेरे|अपना|अपनी|अपने)).*\b(interest rate|rate of interest|rates?|byaj|charges?|fees?|"
         r"eligib\w*|documents?|benefits?|features?)\b",
         r"\b(mutual funds?|sip|insurance|bima|3-in-1|three in one|demat|locker|nri account|term plan)\b",
         r"\b(break|tod|todna|todni|todne|close)\b.*\b(fd|fixed deposit)\b.*\b(early|pehle|before|beech mein)\b", r"premature",
+        r"(fd|एफडी).{0,30}(तोड़|तोड)",
     ]),
     ("card_channel", [
-        r"(online|e-?com|internet|pos|atm(?! card)|international) (transaction|payment|usage|use)?.*\b(band|chalu|on|off|enable|disable|start|stop|block)\b",
-        r"\b(band|chalu|enable|disable|turn (on|off)|start|stop)\b.*(online|e-?com|internet|pos|atm(?! card))",
+        r"^(?!.*(फँस|फंस|phas|stuck|retain|swallow|atak|अटक|kept my card)).*(online|e-?com|internet|pos|atm(?! card)|international|contactless) "
+        r"(transactions?|payments?|usage|use)?.*(\b(band|chalu|on|off|enabled?|disabled?|start|stop|block)\b|बंद|चालू)",
+        r"^(?!.*(फँस|फंस|phas|stuck|retain|swallow|atak|अटक)).*\b(band|chalu|enable|disable|turn (on|off)|start|stop)\b.*(online|e-?com|internet|pos|atm(?! card)|contactless)",
         r"(ऑनलाइन|एटीएम|ई-?कॉमर्स).*(बंद|चालू)",
     ]),
+    ("unblock_card", [r"(?:enable|reactivate).{0,40}blocked card", r"unblock", r"wapas (chalu|start)", r"mil gaya", r"found (my )?card", r"अनब्लॉक",
+                      r"(enable|activate|chalu|चालू|unlock|start).{0,25}(again|dobara|दोबारा|wapas|फिर से)",
+                      r"(again|dobara|दोबारा|wapas|फिर से).{0,25}(enable|activate|chalu|चालू|start)"]),
     ("block_card", [
         r"\bblock\b", r"card (band|bandh) (karo|kar do|kardo|karna|kar dijiye)", r"kho (gaya|gayi)", r"lost (my )?card", r"card (chori|stolen)", r"chori ho", r"stolen",
         r"गुम", r"खो गया", r"चोरी", r"ब्लॉक",
     ]),
-    ("unblock_card", [r"unblock", r"wapas (chalu|start)", r"mil gaya", r"found (my )?card", r"अनब्लॉक"]),
     ("fd_maturity_amount", [
         r"(kitna|kitne|how much).*(milega|receive|get|mature|maturity)", r"maturity amount", r"kitna milega",
-        r"usse kitna", r"कितना मिलेगा",
+        r"usse kitna", r"कितना मिलेगा", r"कितने पैसे मिलेंगे", r"kitne paise milenge",
     ]),
-    ("fd_info", [r"\bmera (fd|fixed deposit)\b", r"my (fd|fixed deposit)", r"(fd|fixed deposit) (kab|when).*(mature)",
+    ("fd_info", [r"\brenew", r"रिन्यू", r"\bmera (fd|fixed deposit)\b", r"my (fd|fixed deposit)", r"(fd|fixed deposit) (kab|when).*(mature)",
                  r"मेरी? (एफडी|fd)"]),
-    ("loan_info", [r"\bemi\b", r"mera loan", r"my loan", r"loan (balance|outstanding|kitna baaki)", r"ईएमआई", r"किस्त",
+    ("loan_info", [r"\bemis?\b", r"(मेरे|मेरा|मेरी) loan", r"mera loan", r"my loan", r"loan (balance|outstanding|kitna baaki)", r"ईएमआई", r"किस्त",
                    r"kist"]),
-    ("credit_card_info", [r"credit card (bill|due|outstanding|limit|payment)", r"(bill|due date|outstanding).*credit",
+    ("credit_card_info", [r"credit card (\w+ ){0,2}(bill|due|outstanding|limit|payment)", r"(bill|due date|outstanding).*credit",
+                          r"credit limit", r"available limit", r"(minimum|min) (amount )?due", r"total amount due",
+                          r"statement.{0,40}\bbill\b", r"\bbill\b.{0,40}statement", r"(previous|last|pichhla|पिछला) bill",
+                          r"statement.{0,20}(generat|aaya|आया)",
                           r"card ka bill", r"कार्ड का बिल"]),
-    ("transactions", [r"transaction", r"last (5|five|paanch)", r"(pichhle|recent) (len ?den|transactions?)",
+    ("transactions", [r"\b(money|paise|paisa|amount)\b.{0,25}\b(come|came|aaya|aaye|aayi)\b", r"(came|come) (in )?from",
+                      r"(पैसा|पैसे|रकम).{0,25}(आया|आए|आई)", r"के नाम से .{0,20}(credit|जमा|आया)",
+                      r"\b(transferred|received|credited|debited|refund)\b", r"salary.{0,20}(credit|aayi|aai|आई)",
+                      r"credit (hua|hui|हुआ|हुई)", r"\bupi\b.{0,30}(spend|spent|kharch|खर्च)", r"(spend|spent|kharch|खर्च).{0,30}\bupi\b",
+                      r"charged twice|twice for|do baar kat|दो बार (कटे|कट)", r"debit (ho|हो) (gaye|गए|gaya|गया)",
+                      r"(transfer|ट्रांसफर|sent|bheje|भेजे) .{0,30}(receive|mile|मिले|mila|मिला)",
+                      r"transaction", r"last (5|five|paanch)", r"(pichhle|recent) (len ?den|transactions?)",
                       r"statement", r"लेनदेन", r"len ?den"]),
-    ("balance", [r"(?<!zero )(?<!minimum )\bbal[ae]n[cs]e?\b(?! account)", r"kitne paise", r"khate mein kitna", r"बैलेंस", r"शेष राशि", r"how much (money )?(do i have|in my)"]),
-    ("debit_card_status", [r"(mera|my) (debit )?card (status|active|chal raha)", r"card (band|blocked) hai kya"]),
+    ("balance", [r"(?<!zero )(?<!minimum )\bbal[ae]n[cs]e?\b(?! account)", r"kitne paise", r"khate mein kitna", r"बैलेंस", r"शेष राशि", r"how much (money )?(do i have|in my)",
+                 r"(which|kaunsa|kaun sa|konsa)\b.{0,25}\bsalary account|salary account (kaunsa|kaun sa|konsa|कौन सा)|salary account\b.{0,15}\bकौन"]),
+    ("debit_card_status", [r"(mera|my) (debit )?card (status|active|chal raha)", r"debit card (\w+ ){0,2}(status|active|chal raha)", r"card (band|blocked) hai kya"]),
     ("relationship_summary", [r"(mere|my) (sab|saare|all) (accounts|products)", r"relationship summary",
                               r"(kitne|kaun ?se|which|what all|how many) (products?|accounts?|services?)",
                               r"mere (kitne|saare|sab|kaun ?se) .*(products?|accounts?)", r"\ball my accounts\b",
@@ -203,7 +332,10 @@ _REGIONAL: dict[str, list[str]] = {
     "thanks": [r"धन्यवाद", r"आभार", r"આભાર"],
     "greeting": [r"^(नमस्कार|નમસ્તે|નમસ્કાર)"],
 }
-_RULES = [(name, pats + _REGIONAL.get(name, [])) for name, pats in _RULES]
+# An intent can have an early rule (checked before broader ones) and its main rule; the regional words
+# join the main (last) rule only, so they keep the priority they were written for.
+_LAST = {name: i for i, (name, _) in enumerate(_RULES)}
+_RULES = [(name, pats + (_REGIONAL.get(name, []) if _LAST[name] == i else [])) for i, (name, pats) in enumerate(_RULES)]
 _COMPILED = [(name, [re.compile(p) for p in pats]) for name, pats in _RULES]
 
 _FRUSTRATION = [r"bakwas", r"useless", r"pagal", r"kitni baar", r"how many times", r"already (told|said)",
@@ -220,14 +352,26 @@ def frustration_score(text: str) -> float:
     return min(score, 1.0)
 
 
+def card_pause(text: str) -> bool:
+    """A request to hold or identify the card is never permission to proceed."""
+    t = text.lower().replace("’", "'")
+    return bool(re.search(r"\b(?:block|card)\b|कार्ड|ब्लॉक", t) and re.search(
+        r"\b(?:wait|hold on|pause|which card|ruk[iyo]+e?|don't block yet)\b|रुक|कौन सा (?:card|कार्ड)|किस (?:card|कार्ड)", t
+    ))
+
+
 def parse(text: str) -> Parse:
-    t = text.lower().strip()
+    t = text.lower().strip().replace("’", "'").replace("‘", "'")   # phone keyboards type curly apostrophes
     lang = detect_language(text)
     slots = extract_slots(text)
     for name, pats in _COMPILED:
         if name == "greeting":
             continue
         if any(p.search(t) for p in pats):
+            if name == "transactions":
+                slots.update(tx_filters(text))
+            elif name == "relationship_summary" and tx_filters(text).get("days"):
+                slots["days"] = tx_filters(text)["days"]   # "anything due in the next 7 days"
             return Parse(name, slots, 0.9, lang)
     if re.fullmatch(r"[\d\s-]+", normalize_spoken_digits(t)) and slots.get("last4"):
         return Parse("digits", slots, 0.9, lang)

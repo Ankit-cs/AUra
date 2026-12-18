@@ -7,9 +7,9 @@ from __future__ import annotations
 
 T: dict[str, dict[str, str]] = {
     "greeting": {
-        "en": "Namaste! Welcome to AU Bank. I'm HaanJi, an AI assistant. You can speak in Hindi, English or Hinglish. How can I help?",
-        "hinglish": "Namaste! AU Bank mein aapka swagat hai. Main HaanJi hoon, ek AI assistant. Aap Hindi, English ya Hinglish mein baat kar sakte hain. Boliye, kya madad karoon?",
-        "hi": "नमस्ते! AU बैंक में आपका स्वागत है। मैं HaanJi हूँ, एक AI सहायक। आप हिंदी, अंग्रेज़ी या हिंग्लिश में बात कर सकते हैं। बताइए, क्या मदद करूँ?",
+        "en": "Namaste! Welcome to AU Bank. I'm HaanJi, an AI assistant. This call is recorded for quality and training purposes. You can speak in Hindi, English or Hinglish. How can I help?",
+        "hinglish": "Namaste! AU Bank mein aapka swagat hai. Main HaanJi hoon, ek AI assistant. Yeh call quality aur training ke liye record ki ja rahi hai. Aap Hindi, English ya Hinglish mein baat kar sakte hain. Boliye, kya madad karoon?",
+        "hi": "नमस्ते! AU बैंक में आपका स्वागत है। मैं HaanJi हूँ, एक AI सहायक। यह कॉल गुणवत्ता और प्रशिक्षण के लिए रिकॉर्ड की जा रही है। आप हिंदी, अंग्रेज़ी या हिंग्लिश में बात कर सकते हैं। बताइए, क्या मदद करूँ?",
     },
     "who_are_you": {
         "en": "I'm HaanJi, AU Bank's AI voice assistant, not a human. I can connect you to a person any time.",
@@ -41,6 +41,31 @@ T: dict[str, dict[str, str]] = {
         "hinglish": "Is kaam ke liye maine aapke registered mobile par ek OTP bheja hai. Kripya use phone ke keypad par type kijiye, bolkar mat bataiye.",
         "hi": "इस काम के लिए मैंने आपके रजिस्टर्ड मोबाइल पर एक ओटीपी भेजा है। कृपया उसे फ़ोन के कीपैड पर टाइप कीजिए, बोलकर मत बताइए।",
     },
+    "verify_cant": {
+        "en": "No problem. Without that check I can't open your account details, but I can answer general questions, or connect you to our customer care team, who can verify you another way. Shall I connect you?",
+        "hinglish": "Koi baat nahi. Is verification ke bina main aapke account ki details nahi khol sakti, lekin general sawaalon ka jawab de sakti hoon, ya aapko customer care team se jod sakti hoon, jo aapko doosre tareeke se verify karenge. Jod doon?",
+        "hi": "कोई बात नहीं। इस जाँच के बिना मैं आपके खाते की जानकारी नहीं खोल सकती, लेकिन सामान्य सवालों का जवाब दे सकती हूँ, या आपको कस्टमर केयर टीम से जोड़ सकती हूँ, जो आपकी पहचान दूसरे तरीके से करेगी। जोड़ दूँ?",
+    },
+    "verify_why": {
+        "en": "I ask for this to make sure it's really you before I touch your account. The last four digits are on the front of your debit card, or in your passbook. If you don't have them handy, I can connect you to our team.",
+        "hinglish": "Yeh isliye poochti hoon taaki aapke account par kuch karne se pehle pakka ho ki aap hi baat kar rahe hain. Aakhri chaar digit aapke debit card ke saamne, ya passbook mein milenge. Abhi paas na hon, to main aapko team se jod sakti hoon.",
+        "hi": "यह इसलिए पूछती हूँ ताकि आपके खाते पर कुछ करने से पहले पक्का हो कि आप ही बात कर रहे हैं। आख़िरी चार अंक आपके डेबिट कार्ड के सामने, या पासबुक में मिलेंगे। अभी पास न हों, तो मैं आपको टीम से जोड़ सकती हूँ।",
+    },
+    "verify_again": {
+        "en": "Whenever you're ready, just tell me the last four digits.",
+        "hinglish": "Jab tayyar hon, bas aakhri chaar digit bata dijiye.",
+        "hi": "जब तैयार हों, बस आख़िरी चार अंक बता दीजिए।",
+    },
+    "otp_wait": {
+        "en": "The code is on its way by text message; it can take up to a minute. Please type the six digits on your phone keypad. If it doesn't arrive, just say send it again.",
+        "hinglish": "Code SMS se aa raha hai, ek minute tak lag sakta hai. Kripya chhe digit phone ke keypad par type kijiye. Na aaye, to bas boliye dobara bhejo.",
+        "hi": "कोड SMS से आ रहा है, एक मिनट तक लग सकता है। कृपया छह अंक फ़ोन के कीपैड पर टाइप कीजिए। न आए, तो बस बोलिए दोबारा भेजो।",
+    },
+    "otp_resent": {
+        "en": "I've sent you a new code. Please type it on your phone keypad.",
+        "hinglish": "Maine aapko naya code bhej diya hai. Kripya use phone ke keypad par type kijiye.",
+        "hi": "मैंने आपको नया कोड भेज दिया है। कृपया उसे फ़ोन के कीपैड पर टाइप कीजिए।",
+    },
     "otp_ok": {
         "en": "Code verified.",
         "hinglish": "Code verify ho gaya.",
@@ -55,6 +80,16 @@ T: dict[str, dict[str, str]] = {
         "en": "Please never say your OTP, PIN or CVV aloud, not even to me. I've not stored it.",
         "hinglish": "Kripya apna OTP, PIN ya CVV kabhi bolkar mat bataiye, mujhe bhi nahi. Maine use save nahi kiya hai.",
         "hi": "कृपया अपना ओटीपी, पिन या सीवीवी कभी बोलकर मत बताइए, मुझे भी नहीं। मैंने उसे सेव नहीं किया है।",
+    },
+    "id_not_needed": {
+        "en": "I don't need your Aadhaar, PAN or any ID number, and I haven't stored it. Please carry on.",
+        "hinglish": "Mujhe aapka Aadhaar, PAN ya koi bhi ID number nahi chahiye, aur maine use save nahi kiya hai. Kripya aage bataiye.",
+        "hi": "मुझे आपका आधार, पैन या कोई भी आईडी नंबर नहीं चाहिए, और मैंने उसे सेव नहीं किया है। कृपया आगे बताइए।",
+    },
+    "queued_offer": {
+        "en": "You also asked me to {what}. Shall I do that next?",
+        "hinglish": "Aapne yeh bhi kaha tha: {what}. Kya main woh ab karoon?",
+        "hi": "आपने यह भी कहा था: {what}। क्या मैं वह अब करूँ?",
     },
     "locked": {
         "en": "For your security I can't continue verification on this call. Let me connect you to our team.",
@@ -120,7 +155,7 @@ T: dict[str, dict[str, str]] = {
         "hi": "हो गया। आपका कार्ड (आख़िरी अंक {digits}) फिर से चालू है। रेफ़रेंस नंबर {ref}।",
     },
     "done_channel": {
-        "en": "Done. {channel} transactions are now {onoff} on your card ending {digits}. Reference number {ref}.",
+        "en": "Done. On your card ending {digits}, {channel} transactions are now {onoff}. Reference number {ref}.",
         "hinglish": "Ho gaya. Card ending {digits} par {channel} transactions ab {onoff} hain. Reference number {ref}.",
         "hi": "हो गया। कार्ड (आख़िरी अंक {digits}) पर {channel} लेनदेन अब {onoff} हैं। रेफ़रेंस नंबर {ref}।",
     },
@@ -175,6 +210,291 @@ T: dict[str, dict[str, str]] = {
         "hinglish": "Aapke {card_type} ending {digits} par {outstanding} outstanding hai, {date} ko due hai. Available limit {available} hai.",
         "hi": "आपके {card_type} (आख़िरी अंक {digits}) पर {outstanding} बकाया है, {date} को देय है। उपलब्ध सीमा {available} है।",
     },
+    "no_debit_card": {
+        "en": "I don't see a debit card on your profile.",
+        "hinglish": "Aapke profile par koi debit card nahi dikh raha.",
+        "hi": "आपकी प्रोफ़ाइल पर कोई डेबिट कार्ड नहीं दिख रहा।",
+    },
+    "no_salary_account": {
+        "en": "None of these accounts shows salary credits in my records.",
+        "hinglish": "Mere record mein in mein se kisi account mein salary credit nahi dikh raha.",
+        "hi": "मेरे रिकॉर्ड में इनमें से किसी खाते में सैलरी क्रेडिट नहीं दिख रहा।",
+    },
+    "no_such_account": {
+        "en": "I don't see an account ending {asked}.",
+        "hinglish": "Mujhe {asked} par khatam hone wala koi account nahi dikh raha.",
+        "hi": "मुझे {asked} पर ख़त्म होने वाला कोई खाता नहीं दिख रहा।",
+    },
+    "no_such_fd": {
+        "en": "I don't see a fixed deposit ending {asked}; here is the one on your record.",
+        "hinglish": "Mujhe {asked} par khatam hone wali koi FD nahi dikh rahi; aapke record wali FD yeh hai.",
+        "hi": "मुझे {asked} पर ख़त्म होने वाली कोई एफडी नहीं दिख रही; आपके रिकॉर्ड वाली एफडी यह है।",
+    },
+    "tx_found": {
+        "en": "On the account ending {digits}{when}, {what}: {items}.",
+        "hinglish": "Account ending {digits} mein{when} {what}: {items}.",
+        "hi": "खाते (आख़िरी अंक {digits}) में{when} {what}: {items}।",
+    },
+    "tx_none": {
+        "en": "I don't see any {what} on the account ending {digits}{when}.",
+        "hinglish": "Account ending {digits} mein{when} mujhe koi {what} nahi dikh raha.",
+        "hi": "खाते (आख़िरी अंक {digits}) में{when} मुझे कोई {what} नहीं दिख रहा।",
+    },
+    "tx_last_was": {
+        "en": "The last one before that: {item}.",
+        "hinglish": "Usse pehle wala aakhri: {item}.",
+        "hi": "उससे पहले का आख़िरी: {item}।",
+    },
+    "tx_total": {
+        "en": "That's {n} in all, {total} together.",
+        "hinglish": "Kul {n}, milakar {total}.",
+        "hi": "कुल {n}, मिलाकर {total}।",
+    },
+    "tx_no_payee": {
+        "en": "Our records show what each transaction was, not who sent it, so I can't check by a name.",
+        "hinglish": "Hamare records mein har transaction ka type hota hai, bhejne wale ka naam nahi, isliye naam se check nahi kar sakti.",
+        "hi": "हमारे रिकॉर्ड में हर लेनदेन का प्रकार होता है, भेजने वाले का नाम नहीं, इसलिए मैं नाम से जाँच नहीं कर सकती।",
+    },
+    "summary_money": {
+        "en": "Savings and fixed deposit together come to {deposits}.",
+        "hinglish": "Savings aur FD milakar {deposits} hain.",
+        "hi": "सेविंग्स और एफडी मिलाकर {deposits} हैं।",
+    },
+    "summary_loan": {
+        "en": "Loan outstanding is {amount}.",
+        "hinglish": "Loan ka bakaya {amount} hai.",
+        "hi": "लोन का बकाया {amount} है।",
+    },
+    "summary_card": {
+        "en": "Credit card outstanding is {amount}.",
+        "hinglish": "Credit card ka bakaya {amount} hai.",
+        "hi": "क्रेडिट कार्ड का बकाया {amount} है।",
+    },
+    "summary_due": {
+        "en": "Coming up in the next {days} days: {items}.",
+        "hinglish": "Agle {days} din mein: {items}.",
+        "hi": "अगले {days} दिनों में: {items}।",
+    },
+    "summary_nothing_due": {
+        "en": "Nothing is due in the next {days} days.",
+        "hinglish": "Agle {days} din mein kuch due nahi hai.",
+        "hi": "अगले {days} दिनों में कुछ देय नहीं है।",
+    },
+    "summary_savings": {
+        "en": "Your savings come to {deposits}.",
+        "hinglish": "Aapki savings {deposits} hai.",
+        "hi": "आपकी सेविंग्स {deposits} है।",
+    },
+    "csat_ask": {
+        "en": "Before you go, please rate this call from 1 to 5, where 5 is best. Say the number or press it on your keypad.",
+        "hinglish": "Jaane se pehle, is call ko 1 se 5 mein rate kijiye, 5 sabse accha. Number boliye ya keypad par dabaiye.",
+        "hi": "जाने से पहले, इस कॉल को 1 से 5 के बीच रेट कीजिए, 5 सबसे अच्छा। नंबर बोलिए या कीपैड पर दबाइए।",
+    },
+    "csat_again": {
+        "en": "Sorry, I need a number from 1 to 5.",
+        "hinglish": "Maaf kijiye, mujhe 1 se 5 ke beech ka number chahiye.",
+        "hi": "माफ़ कीजिए, मुझे 1 से 5 के बीच का नंबर चाहिए।",
+    },
+    "csat_thanks": {
+        "en": "Thank you for your feedback.",
+        "hinglish": "Aapke feedback ke liye dhanyavaad.",
+        "hi": "आपके फ़ीडबैक के लिए धन्यवाद।",
+    },
+    "stt_unavailable": {
+        "en": "Sorry, I can't hear you clearly right now. Let me connect you to our team.",
+        "hinglish": "Maaf kijiye, abhi aapki awaaz mujh tak saaf nahi pahunch rahi. Main aapko hamari team se jod rahi hoon.",
+        "hi": "माफ़ कीजिए, अभी आपकी आवाज़ मुझ तक साफ़ नहीं पहुँच रही। मैं आपको हमारी टीम से जोड़ रही हूँ।",
+    },
+    "still_there": {
+        "en": "Are you still there?",
+        "hinglish": "Kya aap line par hain?",
+        "hi": "क्या आप लाइन पर हैं?",
+    },
+    "away_close": {
+        "en": "I can't hear you, so I'll end the call now. Please call us again any time. Thank you for calling AU Bank.",
+        "hinglish": "Aapki awaaz nahi aa rahi, isliye main call band kar rahi hoon. Aap kabhi bhi dobara call kar sakte hain. AU Bank ko call karne ke liye dhanyavaad.",
+        "hi": "आपकी आवाज़ नहीं आ रही, इसलिए मैं कॉल बंद कर रही हूँ। आप कभी भी दोबारा कॉल कर सकते हैं। AU बैंक को कॉल करने के लिए धन्यवाद।",
+    },
+    "no_such_card": {
+        "en": "I don't see a card ending {asked}.",
+        "hinglish": "Mujhe {asked} par khatam hone wala koi card nahi dikh raha.",
+        "hi": "मुझे {asked} पर ख़त्म होने वाला कोई कार्ड नहीं दिख रहा।",
+    },
+    "fd_matured": {
+        "en": "Your fixed deposit of {amount} at {rate} percent matured on {date}.",
+        "hinglish": "Aapka {amount} ka FD {rate} percent par tha, aur {date} ko mature ho chuka hai.",
+        "hi": "आपकी {amount} की एफडी {rate} प्रतिशत पर थी, और {date} को परिपक्व हो चुकी है।",
+    },
+    "card_pause": {
+        "en": "Please specify the card before making a new request.",
+        "hinglish": "Nayi request se pehle batayein kaunsa card hai.",
+        "hi": "नया अनुरोध करने से पहले बताइए कौन सा कार्ड है।",
+    },
+    "variant_unknown": {
+        "en": "I can't confirm your account benefits from the balance alone. Please check your account plan with the branch.",
+        "hinglish": "Balance se account benefits confirm nahi hote. Branch se plan check karein.",
+        "hi": "सिर्फ बैलेंस से खाते के लाभ तय नहीं होते। शाखा से खाता योजना की पुष्टि करें।",
+    },
+    "card_scope": {
+        "en": "These settings cannot confirm overseas access or why a payment was declined. Please check with card support.",
+        "hinglish": "In settings se international access ya decline ka reason confirm nahi hota. Card team se poochhein.",
+        "hi": "इन सेटिंग से विदेशी उपयोग या भुगतान अस्वीकार होने के कारण की पुष्टि नहीं होती। कार्ड टीम से पूछें।",
+    },
+    "maintenance_unknown": {
+        "en": "The current balance alone cannot confirm monthly compliance or charges. Please check with your branch.",
+        "hinglish": "Sirf current balance se monthly requirement ya charges confirm nahi hote. Branch se poochhein.",
+        "hi": "आज के बैलेंस से मासिक शर्त या शुल्क की पुष्टि नहीं होती। शाखा से पूछें।",
+    },
+    "usage_unknown": {
+        "en": "These are general terms. Card support can check your usage and individual charges.",
+        "hinglish": "Yeh general terms hain. Card team se apna usage aur charges check karein.",
+        "hi": "ये सामान्य नियम हैं। अपने उपयोग और शुल्क की पुष्टि कार्ड टीम से करें।",
+    },
+    "available_gap": {
+        "en": "I can see the recorded balance only. Please ask the branch to check holds and available funds.",
+        "hinglish": "Mujhe sirf recorded balance dikhta hai. Holds aur available funds branch se check karein.",
+        "hi": "मुझे केवल दर्ज शेष दिखता है। रोकी गई और उपलब्ध राशि शाखा से जाँचें।",
+    },
+    "salary_link": {
+        "en": "I cannot verify which card is linked to the salary account. Please check with card support.",
+        "hinglish": "Salary account ka card link confirm nahi kar sakti. Card team se poochhein.",
+        "hi": "वेतन खाते से कौन सा कार्ड जुड़ा है इसकी पुष्टि कार्ड टीम से करें।",
+    },
+    "one_fd": {
+        "en": "I see only one deposit. I cannot compare other maturities.",
+        "hinglish": "Sirf ek FD dikh rahi hai. Doosri maturity dates compare nahi kar sakti.",
+        "hi": "एक ही एफडी दिखती है। दूसरी तारीखों से तुलना नहीं कर सकती।",
+    },
+    "no_future_fd": {
+        "en": "I see no upcoming deposit maturity. Please check with your branch for other deposits or the payout.",
+        "hinglish": "Aage koi FD maturity nahi dikh rahi. Baaki FD ya payout branch se check karein.",
+        "hi": "आगे कोई एफडी परिपक्व होती नहीं दिख रही। अन्य जमा या भुगतान के लिए शाखा से पूछें।",
+    },
+    "early_quote": {
+        "en": "I cannot calculate an early withdrawal payout here. Ask the branch for a quote including penalties.",
+        "hinglish": "Early withdrawal ka payout yahan nahi nikal sakti. Penalty samet quote branch se lein.",
+        "hi": "समय से पहले निकासी की राशि यहाँ नहीं निकाल सकती। जुर्माने सहित राशि शाखा से पूछें।",
+    },
+    "one_loan": {
+        "en": "I see only one loan. Please check with the branch for other balances.",
+        "hinglish": "Ek hi loan dikh raha hai. Baaki loan balance branch se check karein.",
+        "hi": "एक ही ऋण दिखता है। बाकी ऋण की राशि शाखा से पूछें।",
+    },
+    "next_unknown": {
+        "en": "I cannot see the next instalment date or amount. Please check the latest repayment schedule.",
+        "hinglish": "Agli EMI ki date aur amount nahi dikhte. Latest schedule check karein.",
+        "hi": "अगली किस्त की तारीख और राशि नहीं दिखती। नई भुगतान सूची देखें।",
+    },
+    "funding": {
+        "en": "Keep at least the scheduled instalment available before debit. I cannot verify holds or guarantee payment.",
+        "hinglish": "Debit se pehle kam se kam EMI jitna available balance rakhein. Holds ya payment confirm nahi kar sakti.",
+        "hi": "कटौती से पहले कम से कम किस्त जितनी राशि उपलब्ध रखें। रोकी गई राशि या भुगतान की पुष्टि नहीं कर सकती।",
+    },
+    "posting": {
+        "en": "I cannot verify whether a card payment has posted. Ask card support to trace the payment reference.",
+        "hinglish": "Card payment posting verify nahi kar sakti. Card team se reference trace karayein.",
+        "hi": "कार्ड भुगतान दर्ज हुआ है या नहीं, इसकी पुष्टि नहीं कर सकती। कार्ड टीम से भुगतान संदर्भ की जाँच कराएँ।",
+    },
+    "due_first": {
+        "en": "The recorded due date is {date}. Outstanding balance is {outstanding}.",
+        "hinglish": "Record mein due date {date} hai. Outstanding {outstanding} hai.",
+        "hi": "दर्ज देय तारीख {date} है। बकाया {outstanding} है।",
+    },
+    "channel_unsupported": {
+        "en": "I can switch online, POS and ATM use on or off, but I can't change international or contactless use on this call. Nothing changed. Shall I connect you to card support?",
+        "hinglish": "Main online, POS aur ATM use on ya off kar sakti hoon, lekin international ya contactless use is call par nahi badal sakti. Kuch nahi badla. Card team se jod doon?",
+        "hi": "मैं ऑनलाइन, पीओएस और एटीएम इस्तेमाल चालू या बंद कर सकती हूँ, लेकिन अंतरराष्ट्रीय या कॉन्टैक्टलेस इस्तेमाल इस कॉल पर नहीं बदल सकती। कुछ नहीं बदला। कार्ड टीम से जोड़ूँ?",
+    },
+    "scope_help": {
+        "en": "I cannot apply that combination safely. Nothing changed. Shall I connect you to card support?",
+        "hinglish": "Yeh combination apply nahi kar sakti. Kuch nahi badla. Card team se jod doon?",
+        "hi": "ये विकल्प एक साथ लागू नहीं कर सकती। कुछ नहीं बदला। कार्ड टीम से जोड़ूँ?",
+    },
+    "unblock_info": {
+        "en": "I have not changed anything. To request reactivation, specify which card to unblock.",
+        "hinglish": "Kuch nahi badla. Unblock karna ho toh batayein kaunsa card hai.",
+        "hi": "कुछ नहीं बदला। फिर चालू करवाना हो तो बताइए कौन सा कार्ड खोलना है।",
+    },
+    "decline_trace": {
+        "en": "Messages alone cannot confirm how many payments went through. Ask card support to trace each attempt.",
+        "hinglish": "Messages se successful payments gin nahi sakti. Card team se har attempt check karayein.",
+        "hi": "संदेशों से सफल भुगतान की गिनती तय नहीं होती। कार्ड टीम से हर प्रयास की जाँच कराएँ।",
+    },
+    "settlement": {
+        "en": "A debit does not confirm receipt. Please ask support to trace the transfer reference.",
+        "hinglish": "Debit se receiver ko paise milna confirm nahi hota. Support se reference trace karayein.",
+        "hi": "कटौती से पैसे मिलने की पुष्टि नहीं होती। सहायता टीम से लेनदेन संदर्भ की जाँच कराएँ।",
+    },
+    "duplicate_check": {
+        "en": "To check for a duplicate, please give the purchase amount and date.",
+        "hinglish": "Duplicate check ke liye purchase amount aur date batayein.",
+        "hi": "दोहरी कटौती जाँचने के लिए खरीद की राशि और तारीख बताइए।",
+    },
+    "refund_match": {
+        "en": "I cannot link a credit to a specific order here. Compare the merchant reference with your statement.",
+        "hinglish": "Credit kis order ka hai confirm nahi kar sakti. Merchant reference statement se milayein.",
+        "hi": "जमा किस ऑर्डर की है यह तय नहीं कर सकती। दुकान का संदर्भ विवरण से मिलाएँ।",
+    },
+    "activity_unknown": {
+        "en": "I cannot verify inactivity from this summary. Ask your branch to check the status of each product.",
+        "hinglish": "Summary se inactivity confirm nahi hoti. Branch se har product ka status check karein.",
+        "hi": "इस सारांश से निष्क्रियता की पुष्टि नहीं होती। शाखा से हर उत्पाद की स्थिति पूछें।",
+    },
+    "highest": {
+        "en": "The highest savings balance is {amount} on the account ending {digits}.",
+        "hinglish": "Sabse zyada savings balance {amount} hai, account ending {digits} mein.",
+        "hi": "सबसे अधिक बचत शेष {amount} है, खाते के आख़िरी अंक {digits} हैं।",
+    },
+    "documents_unknown": {
+        "en": "Please confirm the required documents with the lending team. I cannot verify the checklist here.",
+        "hinglish": "Documents ki list yahan verify nahi kar sakti. Loan team se confirm karein.",
+        "hi": "दस्तावेज़ों की सूची यहाँ सत्यापित नहीं कर सकती। ऋण टीम से पुष्टि करें।",
+    },
+    "plan_help": {
+        "en": "Compare the monthly minimum with what you can keep after expenses. Salary alone cannot determine eligibility.",
+        "hinglish": "Kharch ke baad jo balance rakh sakein usse monthly minimum compare karein. Sirf salary se eligibility tay nahi hoti.",
+        "hi": "खर्च के बाद बचने वाली रकम से मासिक न्यूनतम की तुलना करें। सिर्फ वेतन से पात्रता तय नहीं होती।",
+    },
+    "savings_only": {
+        "en": "I see no fixed deposit to include.",
+        "hinglish": "Jodne ke liye koi FD nahi dikh rahi.",
+        "hi": "जोड़ने के लिए कोई एफडी नहीं दिख रही।",
+    },
+    "trace_debit": {
+        "en": "Please give the debit amount and date so we can narrow the search.",
+        "hinglish": "Debit amount aur date batayein taaki entry dhoondh sakein.",
+        "hi": "कटौती की राशि और तारीख बताइए ताकि सही लेनदेन खोज सकें।",
+    },
+    "renewal_unknown": {
+        "en": "I can't confirm the renewal instruction here. Please check it with your branch.",
+        "hinglish": "Renewal instruction yahan confirm nahi kar sakti. Branch se check karein.",
+        "hi": "मैं यहाँ नवीनीकरण का निर्देश नहीं देख सकती। कृपया शाखा से पुष्टि करें।",
+    },
+    "loan_detail_unknown": {
+        "en": "This schedule can't confirm payment status, changes or settlement charges. Please check with your branch.",
+        "hinglish": "Schedule se payment status, badlaav ya settlement charges confirm nahi hote. Branch se check karein.",
+        "hi": "इस सूची से भुगतान की स्थिति, बदलाव या निपटान शुल्क की पुष्टि नहीं होती। कृपया शाखा से पूछें।",
+    },
+    "bill_detail_unknown": {
+        "en": "I can't confirm the billed or minimum amount due here. Please check your card statement.",
+        "hinglish": "Bill ya minimum due yahan confirm nahi kar sakti. Card statement check karein.",
+        "hi": "मैं यहाँ बिल या न्यूनतम देय राशि की पुष्टि नहीं कर सकती। कृपया कार्ड का विवरण देखें।",
+    },
+    "fd_no_estimate": {
+        "en": "Your fixed deposit is {amount} at {rate} percent, maturing on {date}. I can't work out the exact maturity amount on this call; the AU 0101 app or your branch will show it.",
+        "hinglish": "Aapka FD {amount} ka hai, {rate} percent par, {date} ko mature hoga. Exact maturity amount main is call par nahi nikal sakti; AU 0101 app ya branch mein dikh jayega.",
+        "hi": "आपकी एफडी {amount} की है, {rate} प्रतिशत पर, {date} को परिपक्व होगी। सही परिपक्वता राशि मैं इस कॉल पर नहीं निकाल सकती; AU 0101 ऐप या शाखा में दिख जाएगी।",
+    },
+    "due_passed": {
+        "en": "That due date has already passed. If you've paid, it can take a little time to show; the AU 0101 app or net banking has the latest status.",
+        "hinglish": "Yeh due date nikal chuki hai. Agar aapne payment kar diya hai to dikhne mein thoda samay lag sakta hai; AU 0101 app ya net banking mein latest status milega.",
+        "hi": "यह देय तारीख़ निकल चुकी है। अगर आपने भुगतान कर दिया है तो दिखने में थोड़ा समय लग सकता है; AU 0101 ऐप या नेट बैंकिंग में ताज़ा स्थिति मिलेगी।",
+    },
+    "salary_note": {
+        "en": "This is the account your salary is credited to.",
+        "hinglish": "Isi account mein aapki salary aati hai.",
+        "hi": "इसी खाते में आपकी सैलरी आती है।",
+    },
     "no_credit_card": {
         "en": "I don't see a credit card in your name.",
         "hinglish": "Aapke naam par koi credit card nahi dikh raha.",
@@ -209,6 +529,16 @@ T: dict[str, dict[str, str]] = {
         "en": "Good news: your own {card_type} already has this benefit.",
         "hinglish": "Achhi khabar: aapke {card_type} mein yeh suvidha pehle se hai.",
         "hi": "अच्छी ख़बर: आपके {card_type} में यह सुविधा पहले से है।",
+    },
+    "offer_open": {
+        "en": "Shall I connect you to our team, who can open it for you?",
+        "hinglish": "Kya main aapko hamari team se jod doon, jo yeh khulwane mein madad karegi?",
+        "hi": "क्या मैं आपको हमारी टीम से जोड़ दूँ, जो इसे खुलवाने में मदद करेगी?",
+    },
+    "anything_else_yes": {
+        "en": "Sure, go ahead. What can I help you with?",
+        "hinglish": "Ji, bataiye. Kya madad karoon?",
+        "hi": "जी, बताइए। क्या मदद करूँ?",
     },
     "anything_else": {
         "en": "Anything else I can help with?",
@@ -256,6 +586,11 @@ T: dict[str, dict[str, str]] = {
         "hinglish": "Main {name} samajh sakti hoon. Abhi main Hindi mein jawab dungi. Kabhi bhi 'agent' boliye, main aapko {name} bolne wale saathi se jod dungi.",
         "hi": "मैं {name} समझ सकती हूँ। अभी मैं हिंदी में जवाब दूँगी। किसी भी समय 'एजेंट' बोलिए, मैं आपको {name} बोलने वाले साथी से जोड़ दूँगी।",
     },
+    "language_note_translated": {
+        "en": "I understand {name}, and my replies are translated into {name} automatically. Say 'agent' any time and I'll connect you to a colleague who speaks {name}.",
+        "hinglish": "Main {name} samajh sakti hoon, aur mere jawab apne aap {name} mein translate hote hain. Kabhi bhi 'agent' boliye, main aapko {name} bolne wale saathi se jod dungi.",
+        "hi": "मैं {name} समझ सकती हूँ, और मेरे जवाब अपने आप {name} में अनुवाद होते हैं। किसी भी समय 'एजेंट' बोलिए, मैं आपको {name} बोलने वाले साथी से जोड़ दूँगी।",
+    },
     "filler": {
         "en": "One moment, let me check.",
         "hinglish": "Ek second, dekh rahi hoon.",
@@ -274,6 +609,33 @@ T: dict[str, dict[str, str]] = {
 }
 
 WORDS = {
+    "queued_balance": {"en": 'check your balance', "hinglish": 'balance batana', "hi": 'बैलेंस बताना'},
+    "queued_transactions": {"en": 'show your recent transactions', "hinglish": 'recent transactions dikhana', "hi": 'हाल के लेनदेन दिखाना'},
+    "queued_fd_info": {"en": 'tell you about your fixed deposit', "hinglish": 'aapki FD ki jaankari dena', "hi": 'आपकी एफडी की जानकारी देना'},
+    "queued_loan_info": {"en": 'tell you about your loan', "hinglish": 'aapke loan ki jaankari dena', "hi": 'आपके लोन की जानकारी देना'},
+    "queued_credit_card_info": {"en": 'tell you about your credit card', "hinglish": 'aapke credit card ki jaankari dena', "hi": 'आपके क्रेडिट कार्ड की जानकारी देना'},
+    "queued_debit_card_status": {"en": 'check your debit card status', "hinglish": 'aapke debit card ka status batana', "hi": 'आपके डेबिट कार्ड की स्थिति बताना'},
+    "queued_relationship_summary": {"en": 'tell you which products you have', "hinglish": 'aapke products batana', "hi": 'आपके प्रोडक्ट बताना'},
+    "queued_block_card": {"en": 'block your card', "hinglish": 'aapka card block karna', "hi": 'आपका कार्ड ब्लॉक करना'},
+    "queued_unblock_card": {"en": 'unblock your card', "hinglish": 'aapka card unblock karna', "hi": 'आपका कार्ड अनब्लॉक करना'},
+    "queued_card_channel": {"en": 'change your card settings', "hinglish": 'aapke card ki settings badalna', "hi": 'आपके कार्ड की सेटिंग बदलना'},
+    "today_w": {"en": " today", "hinglish": " aaj", "hi": " आज"},
+    "above_amt": {"en": " above {amount}", "hinglish": " ({amount} se zyada)", "hi": " ({amount} से ज़्यादा)"},
+    "of_amt": {"en": " of {amount}", "hinglish": " ({amount})", "hi": " ({amount})"},
+    "about_amt": {"en": " of about {amount}", "hinglish": " (lagbhag {amount})", "hi": " (लगभग {amount})"},
+    "since_date": {"en": " since {date}", "hinglish": " {date} se", "hi": " {date} से"},
+    "tx_salary": {"en": "salary credits", "hinglish": "salary credit", "hi": "सैलरी क्रेडिट"},
+    "tx_refund": {"en": "refunds", "hinglish": "refund", "hi": "रिफ़ंड"},
+    "tx_upi": {"en": "UPI payments", "hinglish": "UPI payment", "hi": "यूपीआई भुगतान"},
+    "tx_atm": {"en": "ATM withdrawals", "hinglish": "ATM withdrawal", "hi": "एटीएम निकासी"},
+    "tx_emi": {"en": "EMI debits", "hinglish": "EMI debit", "hi": "ईएमआई कटौती"},
+    "tx_pos": {"en": "card purchases", "hinglish": "card purchase", "hi": "कार्ड ख़रीद"},
+    "tx_C": {"en": "credits", "hinglish": "credit", "hi": "जमा"},
+    "tx_D": {"en": "debits", "hinglish": "debit", "hi": "निकासी"},
+    "tx_any": {"en": "transactions", "hinglish": "transaction", "hi": "लेनदेन"},
+    "due_emi": {"en": "loan EMI of {amount} on {date}", "hinglish": "loan EMI {amount}, {date} ko", "hi": "लोन ईएमआई {amount}, {date} को"},
+    "due_card": {"en": "credit card payment of {amount} on {date}", "hinglish": "credit card payment {amount}, {date} ko", "hi": "क्रेडिट कार्ड भुगतान {amount}, {date} को"},
+    "due_fd": {"en": "fixed deposit of {amount} maturing on {date}", "hinglish": "FD {amount}, {date} ko mature", "hi": "एफडी {amount}, {date} को परिपक्व"},
     "temporary": {"en": "temporary", "hinglish": "temporary", "hi": "अस्थायी"},
     "permanent": {"en": "permanent", "hinglish": "permanent", "hi": "स्थायी"},
     "TEMP_BLOCKED": {"en": "temporarily blocked", "hinglish": "temporary block", "hi": "अस्थायी रूप से ब्लॉक"},
@@ -292,7 +654,8 @@ WORDS = {
     "fd": {"en": "a fixed deposit", "hinglish": "ek FD", "hi": "एक एफडी"},
     "loan": {"en": "a loan", "hinglish": "ek loan", "hi": "एक लोन"},
     "cc": {"en": "a credit card", "hinglish": "ek credit card", "hi": "एक क्रेडिट कार्ड"},
-    "savings_n": {"en": "{n} savings account(s)", "hinglish": "{n} savings account", "hi": "{n} सेविंग्स खाते"},
+    "savings_n": {"en": "{n} savings accounts", "hinglish": "{n} savings account", "hi": "{n} सेविंग्स खाते"},
+    "savings_1": {"en": "1 savings account", "hinglish": "1 savings account", "hi": "1 सेविंग्स खाता"},
     "credit_txn": {"en": "credit", "hinglish": "credit", "hi": "जमा"},
     "debit_txn": {"en": "debit", "hinglish": "debit", "hi": "निकासी"},
 }
