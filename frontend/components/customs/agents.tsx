@@ -1,6 +1,7 @@
 "use client";
 
 import { DeskHead, GhostButton, InkButton, ManifestRow, SectionLabel, Stamp } from "./bits";
+import { RoutingFlow3D } from "./routing-flow-3d";
 import type { View } from "./shell";
 
 export function AgentsPage({ onEnter }: { onEnter: (view: View) => void }) {
@@ -76,6 +77,8 @@ export function AgentsPage({ onEnter }: { onEnter: (view: View) => void }) {
           </div>
         </div>
       </div>
+
+      <RoutingFlow3D />
     </div>
   );
 }

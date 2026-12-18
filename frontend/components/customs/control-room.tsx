@@ -14,6 +14,7 @@ import {
   TierChip,
   monoId,
 } from "./bits";
+import { RoiCalculator } from "./roi-calculator";
 
 interface QueueItem {
   call_id: string;
@@ -323,6 +324,8 @@ export function ControlRoom() {
           </div>
         </div>
       </div>
+
+      <RoiCalculator />
     </div>
   );
 }
