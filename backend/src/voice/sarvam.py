@@ -18,26 +18,35 @@ import json
 import os
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 
 
 BASE = "https://api.sarvam.ai"
 from haanji.lang.registry import sarvam_code
+from haanji.voice.normalize import speakable
+
+DICT_MODELS = {"bulbul:v3", "bulbul:v4-flash"}    # the models Sarvam supports pronunciation dictionaries on
 # Bulbul v4 voices are per language and style. One female voice family where it exists, so
 # HaanJi sounds like the same assistant when the caller switches language. Stock voices only.
-SPEAKERS = {
-    "en": "ishita_en_customer",
-    "hinglish": "ishita_enhi_customer",
-    "hi": "ishita_hi_banking",
-    "mr": "ishita_mr_conversational",
-    "gu": "pooja_gu_customer",
-    "pa": "anand_pa_customer",
-    "bn": "roopa_bn_conversational",
-    "te": "kavitha_te_conversation",
-    "kn": "chaitra_kn_conversation",
-    "ta": "gokul_ta_narration",
-}
+def _load_voices() -> tuple[dict, dict]:
+    """Speaker, pace and pitch per language, from data/lang/voices.yaml (data, not code)."""
+    import yaml
+    path = Path(__file__).resolve().parents[3] / "data" / "lang" / "voices.yaml"
+    cfg = yaml.safe_load(path.read_text())
+    base = cfg.get("default", {})
+    return cfg["languages"], base
+
+
+VOICES, VOICE_DEFAULT = _load_voices()
+SPEAKERS = {lang: v["speaker"] for lang, v in VOICES.items()}
+
+
+def voice_settings(lang: str) -> dict:
+    """pace and pitch for a language (its own value, else the default)."""
+    v = VOICES.get(lang, VOICES["hi"])
+    return {"pace": v.get("pace", VOICE_DEFAULT.get("pace", 1.0)), "pitch": v.get("pitch", VOICE_DEFAULT.get("pitch", 0.0))}
 KEYTERMS = ["AU Bank", "HaanJi", "FD", "EMI", "debit card", "credit card", "RuPay", "Royale", "Vikaas",
             "BSBDA", "Platinum", "OTP", "ATM", "POS", "online"]
 
@@ -67,9 +76,14 @@ class SarvamVoice:
         self.stt_mode = os.environ.get("SARVAM_STT_MODE", "translit")
         self.tts_model = os.environ.get("SARVAM_TTS_MODEL", "bulbul:v4-flash")
         self.speaker_override = os.environ.get("SARVAM_TTS_SPEAKER", "")
+        # a pronunciation dictionary (made with `haanji voice-dict`); only some models support one
+        self.dict_id = (os.environ.get("SARVAM_TTS_DICT_ID", "").strip()
+                        if self.tts_model in DICT_MODELS else "")
         self._client = client or httpx.Client(base_url=BASE, timeout=httpx.Timeout(15.0, connect=5.0))
 
     def speaker_for(self, lang: str) -> str:
+        if VOICES.get(lang, {}).get("model"):          # a per-language model has its own speaker names
+            return SPEAKERS[lang]
         return self.speaker_override or SPEAKERS.get(lang, SPEAKERS["hi"])
 
     @property
@@ -98,14 +112,34 @@ class SarvamVoice:
         body = r.json()
         return SttResult(body.get("transcript", ""), body.get("language_code"), (time.perf_counter() - t0) * 1000)
 
-    def synthesize(self, text: str, lang: str, pace: float = 1.0, codec: str = "mp3",
+    def create_pronunciation_dictionary(self, path) -> str:
+        """Upload a pronunciation JSON file; returns the dictionary_id to set as SARVAM_TTS_DICT_ID."""
+        if not self.enabled:
+            raise SarvamError("SARVAM_API_KEY not set")
+        p = Path(path)
+        r = self._client.post("/text-to-speech/pronunciation-dictionary", headers=self._headers(),
+                              files={"file": (p.name, p.read_bytes(), "application/json")})
+        if r.status_code != 200:
+            raise SarvamError(f"pronunciation dictionary {r.status_code}: {r.text[:200]}")
+        return r.json()["dictionary_id"]
+
+    def synthesize(self, text: str, lang: str, pace: float | None = None, codec: str = "mp3",
                    sample_rate: int = 22050) -> TtsResult:
         if not self.enabled:
             raise SarvamError("SARVAM_API_KEY not set")
         t0 = time.perf_counter()
-        r = self._client.post("/text-to-speech", headers=self._headers(), json={
-            "text": text, "language_code": sarvam_code(lang), "model": self.tts_model,
-            "speaker": self.speaker_for(lang), "pace": pace, "speech_sample_rate": sample_rate, "output_audio_codec": codec})
+        vs = voice_settings(lang)
+        model = VOICES.get(lang, {}).get("model") or self.tts_model   # Malayalam, Odia: only bulbul:v3 has voices
+        dict_id = self.dict_id if model == self.tts_model else ""     # a dictionary belongs to one model
+        body = {"text": text if dict_id else speakable(text),   # no dictionary: spell the acronyms out ourselves
+                "language_code": sarvam_code(lang), "model": model,
+                "speaker": self.speaker_for(lang), "pace": pace if pace is not None else vs["pace"],
+                "speech_sample_rate": sample_rate, "output_audio_codec": codec}
+        if vs["pitch"]:
+            body["pitch"] = vs["pitch"]
+        if dict_id:
+            body["dict_id"] = dict_id
+        r = self._client.post("/text-to-speech", headers=self._headers(), json=body)
         if r.status_code != 200:
             raise SarvamError(f"text-to-speech {r.status_code}: {r.text[:200]}")
         audios = r.json().get("audios") or []
