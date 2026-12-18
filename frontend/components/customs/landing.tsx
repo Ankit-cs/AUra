@@ -227,7 +227,7 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
             {
               n: "01",
               t: "Listen & Detect",
-              d: "Sarvam STT + regional language packs handle code-mixed Hinglish, Gujarati, Marathi, and 7+ Indian languages with barge-in support.",
+              d: "Sarvam STT + regional language packs + translation cover all 22 scheduled Indian languages, Hinglish, and barge-in.",
               code: "hear(audio) → lang + intent",
             },
             {

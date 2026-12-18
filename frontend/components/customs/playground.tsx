@@ -14,6 +14,17 @@ import {
   TierChip,
   monoId,
 } from "./bits";
+import {
+  GeminiLiveClient,
+  LOCALE_BY_LANG,
+  ServerVoiceClient,
+  StreamVoiceClient,
+  StreetNoiseSimulator,
+  fetchVoiceStatus,
+  playServerTts,
+  type VoiceStatus,
+} from "@/lib/voice-client";
+import { VoiceWaveform } from "./voice-waveform";
 
 interface DemoCustomer {
   index: number;
@@ -43,6 +54,15 @@ const FALLBACK_CUSTOMERS: DemoCustomer[] = [
   { index: 2, first_name: "Rohan", mobile_masked: "99XXXXXX45", accounts: 1, has_fd: false, has_loan: true, has_credit_card: true, debit_card_last4_hint: "5518" },
 ];
 
+const LANG_PILLS: { code: string; label: string }[] = [
+  { code: "en", label: "English" },
+  { code: "hi", label: "हिन्दी" },
+  { code: "hinglish", label: "Hinglish" },
+  { code: "gu", label: "ગુજરાતી" },
+  { code: "mr", label: "मराठी" },
+  { code: "te", label: "తెలుగు" },
+];
+
 const QUICK_PROMPTS = [
   { label: "Check savings balance", text: "Check my savings account balance" },
   { label: "Block stolen card (HI-EN)", text: "Mera debit card kho gaya hai, turant block kar do" },
@@ -68,10 +88,40 @@ export function Playground() {
   const [ledgerEvents, setLedgerEvents] = useState<{ event: string; ts: string; payload?: Record<string, unknown> }[]>([]);
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>({
+    server_voice: false,
+    streaming: false,
+    fallback: "browser Web Speech API",
+  });
+  const [liveVoiceOn, setLiveVoiceOn] = useState(false);
+  const [geminiLiveOn, setGeminiLiveOn] = useState(false);
+  const [speakReplies, setSpeakReplies] = useState(true);
+  const [noiseOn, setNoiseOn] = useState(false);
+  const [ambientPreset, setAmbientPreset] = useState<"none" | "office" | "call_center">("none");
+  const [activeLang, setActiveLang] = useState("en");
+  const [dtmfFallback, setDtmfFallback] = useState(false);
+  const [failedVerifyCount, setFailedVerifyCount] = useState(0);
+  const [silenceStage, setSilenceStage] = useState<0 | 1 | 2>(0);
 
   const localOtpRef = useRef<string>("482910");
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const serverVoiceRef = useRef<ServerVoiceClient | null>(null);
+  const streamVoiceRef = useRef<StreamVoiceClient | null>(null);
+  const geminiLiveRef = useRef<GeminiLiveClient | null>(null);
+  const noiseSimRef = useRef<StreetNoiseSimulator | null>(null);
+  const lastActivityRef = useRef<number>(Date.now());
+  const pendingLangRef = useRef<{ lang: string; count: number }>({ lang: "en", count: 0 });
+
+  useEffect(() => {
+    void fetchVoiceStatus().then(setVoiceStatus);
+    return () => {
+      serverVoiceRef.current?.stop();
+      streamVoiceRef.current?.stop();
+      geminiLiveRef.current?.stop();
+      noiseSimRef.current?.stop();
+    };
+  }, []);
 
   useEffect(() => {
     const loadCustomers = async () => {
@@ -108,8 +158,73 @@ export function Playground() {
   }, [turns, busy]);
 
   const appendTurn = useCallback((t: Omit<TranscriptTurn, "id" | "ts">) => {
+    lastActivityRef.current = Date.now();
+    setSilenceStage(0);
     setTurns((prev) => [...prev, { ...t, id: `${Date.now()}-${Math.random()}`, ts: Date.now() }]);
   }, []);
+
+  const updateLangHysteresis = useCallback((detected?: string) => {
+    if (!detected || detected === activeLang) {
+      pendingLangRef.current = { lang: activeLang, count: 0 };
+      return;
+    }
+    if (pendingLangRef.current.lang === detected) {
+      const nextCount = pendingLangRef.current.count + 1;
+      if (nextCount >= 2) {
+        setActiveLang(detected);
+        pendingLangRef.current = { lang: detected, count: 0 };
+      } else {
+        pendingLangRef.current = { lang: detected, count: nextCount };
+      }
+    } else {
+      pendingLangRef.current = { lang: detected, count: 1 };
+    }
+  }, [activeLang]);
+
+  /* Tiered silence watchdog (6s / 14s / 22s) during an active call */
+  useEffect(() => {
+    if (!callId || ended) return;
+    const iv = setInterval(() => {
+      if (busy) return;
+      const idleSec = (Date.now() - lastActivityRef.current) / 1000;
+      if (idleSec >= 22) {
+        setEnded(true);
+        setOutcome("silence_timeout");
+        appendTurn({
+          role: "gate",
+          tag: "WATCHDOG · 22S",
+          status: "REFUSED",
+          text: "Call closed after 22s of caller silence.",
+        });
+      } else if (idleSec >= 14 && silenceStage < 2) {
+        setSilenceStage(2);
+        appendTurn({
+          role: "agent",
+          tag: "WATCHDOG · 14S",
+          text: "Still no audio detected — please speak your request or use the DTMF keypad.",
+        });
+      } else if (idleSec >= 6 && silenceStage < 1) {
+        setSilenceStage(1);
+        appendTurn({
+          role: "agent",
+          tag: "WATCHDOG · 6S",
+          text: "Are you still there? Feel free to speak or tap a quick prompt.",
+        });
+      }
+    }, 1000);
+    return () => clearInterval(iv);
+  }, [callId, ended, busy, silenceStage, appendTurn]);
+
+  const toggleNoise = () => {
+    if (noiseOn) {
+      noiseSimRef.current?.stop();
+      setNoiseOn(false);
+    } else {
+      if (!noiseSimRef.current) noiseSimRef.current = new StreetNoiseSimulator();
+      noiseSimRef.current.start();
+      setNoiseOn(true);
+    }
+  };
 
   const refreshSmsAndLedger = useCallback(async (cid: string, stateHeader: string | null) => {
     if (backendMode !== "FASTAPI" || !stateHeader) return;
@@ -137,9 +252,9 @@ export function Playground() {
     }
   }, [backendMode]);
 
-  const startCall = async (idx = selectedIdx) => {
-    if (busy) return;
-    setBusy(true);
+  const startCall = async (idx = selectedIdx, skipGreeting = false): Promise<{ cid: string; st: string } | null> => {
+    if (busy && !skipGreeting) return null;
+    if (!skipGreeting) setBusy(true);
     setTurns([]);
     setSmsInbox([]);
     setLedgerEvents([]);
@@ -147,6 +262,10 @@ export function Playground() {
     setOutcome(null);
     setTier(0);
     setAwaiting(null);
+    setDtmfFallback(false);
+    setFailedVerifyCount(0);
+    setActiveLang("en");
+    lastActivityRef.current = Date.now();
 
     try {
       const res = await fetch("/api/backend/api/calls", {
@@ -161,16 +280,23 @@ export function Playground() {
       setCallState(data.state);
       setTier(data.tier ?? 0);
       setAwaiting(data.awaiting ?? null);
-      appendTurn({
-        role: "agent",
-        tag: "AURA",
-        text: data.text ?? "Namaste! Welcome to AU Small Finance Bank. How may I help you today?",
-        lang: data.lang ?? "en",
-        tier: data.tier ?? 0,
-      });
+      const replyText = data.text ?? "Namaste! Welcome to AU Small Finance Bank. How may I help you today?";
+      if (!skipGreeting) {
+        appendTurn({
+          role: "agent",
+          tag: "AURA",
+          text: replyText,
+          lang: data.lang ?? "en",
+          tier: data.tier ?? 0,
+        });
+        if (speakReplies) {
+          void playServerTts(replyText, data.lang ?? "hinglish", undefined, ambientPreset);
+        }
+      }
       if (data.call_id && data.state) {
         void refreshSmsAndLedger(data.call_id, data.state);
       }
+      return { cid: data.call_id, st: data.state };
     } catch {
       setBackendMode("LOCAL_SIM");
       const simId = `call_sim_${Math.random().toString(36).slice(2, 8)}`;
@@ -178,16 +304,19 @@ export function Playground() {
       localOtpRef.current = String(Math.floor(100000 + Math.random() * 899999));
       setCallId(simId);
       setCallState("local_sim");
-      appendTurn({
-        role: "agent",
-        tag: "AURA · SIM",
-        text: `Namaste ${cust.first_name}! Welcome to AU Small Finance Bank. You can speak in English, Hindi, Hinglish, Gujarati, or Marathi.`,
-        lang: "en",
-        tier: 0,
-      });
+      if (!skipGreeting) {
+        appendTurn({
+          role: "agent",
+          tag: "AURA · SIM",
+          text: `Namaste ${cust.first_name}! Welcome to AU Small Finance Bank. You can speak in English, Hindi, Hinglish, Gujarati, or Marathi.`,
+          lang: "en",
+          tier: 0,
+        });
+      }
       setLedgerEvents([{ event: "call_started", ts: new Date().toISOString(), payload: { tier: 0 } }]);
+      return { cid: simId, st: "local_sim" };
     } finally {
-      setBusy(false);
+      if (!skipGreeting) setBusy(false);
     }
   };
 
@@ -299,12 +428,25 @@ export function Playground() {
 
   const sendSay = async (rawText: string) => {
     const text = rawText.trim();
-    if (!text || busy || !callId || ended) return;
+    if (!text || busy || ended) return;
     setBusy(true);
     setInput("");
+
+    let activeCallId = callId;
+    let activeCallState = callState;
+    if (!activeCallId) {
+      const started = await startCall(selectedIdx, true);
+      if (!started) {
+        setBusy(false);
+        return;
+      }
+      activeCallId = started.cid;
+      activeCallState = started.st;
+    }
+
     appendTurn({ role: "caller", text });
 
-    if (backendMode === "LOCAL_SIM" || !callState || callState === "local_sim") {
+    if (activeCallState === "local_sim" || !activeCallState) {
       setTimeout(() => {
         runLocalSimTurn(text);
         setBusy(false);
@@ -312,15 +454,40 @@ export function Playground() {
       return;
     }
 
+    let fillerTimer: ReturnType<typeof setTimeout> | null = null;
+    if (activeCallState !== "local_sim") {
+      fillerTimer = setTimeout(async () => {
+        try {
+          const fRes = await fetch(`/api/backend/api/calls/${activeCallId}/filler`, {
+            headers: { "x-haanji-state": activeCallState! },
+          });
+          if (fRes.ok) {
+            const fData = await fRes.json();
+            if (fData.text && speakReplies) {
+              void playServerTts(fData.text, fData.lang ?? activeLang);
+              void fetch(`/api/backend/api/calls/${activeCallId}/metrics`, {
+                method: "POST",
+                headers: { "content-type": "application/json", "x-haanji-state": activeCallState! },
+                body: JSON.stringify({ name: "filler_played", value: 1 }),
+              });
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+      }, 650);
+    }
+
     try {
-      const res = await fetch(`/api/backend/api/calls/${callId}/say`, {
+      const res = await fetch(`/api/backend/api/calls/${activeCallId}/say`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-haanji-state": callState,
+          "x-haanji-state": activeCallState,
         },
         body: JSON.stringify({ text }),
       });
+      if (fillerTimer) clearTimeout(fillerTimer);
       if (!res.ok) throw new Error("say failed");
       const data = await res.json();
       setCallState(data.state ?? callState);
@@ -328,6 +495,15 @@ export function Playground() {
       setAwaiting(data.awaiting ?? null);
       setEnded(Boolean(data.ended));
       setOutcome(data.outcome ?? null);
+      updateLangHysteresis(data.lang);
+      if (data.awaiting && awaiting === data.awaiting) {
+        const nextFails = failedVerifyCount + 1;
+        setFailedVerifyCount(nextFails);
+        if (nextFails >= 2) setDtmfFallback(true);
+      } else {
+        setFailedVerifyCount(0);
+        setDtmfFallback(false);
+      }
       if (data.move) {
         appendTurn({
           role: "gate",
@@ -336,15 +512,20 @@ export function Playground() {
           text: `move=${data.move} · tier=${data.tier ?? tier}${data.lang ? ` · lang=${data.lang}` : ""}`,
         });
       }
+      const replyText = data.text ?? "...";
       appendTurn({
         role: "agent",
         tag: "AURA",
-        text: data.text ?? "...",
+        text: replyText,
         lang: data.lang,
         tier: data.tier,
       });
-      void refreshSmsAndLedger(callId, data.state ?? callState);
+      if (speakReplies) {
+        void playServerTts(replyText, data.lang ?? "hinglish", undefined, ambientPreset);
+      }
+      void refreshSmsAndLedger(activeCallId, data.state ?? activeCallState);
     } catch {
+      if (fillerTimer) clearTimeout(fillerTimer);
       runLocalSimTurn(text);
     } finally {
       setBusy(false);
@@ -396,6 +577,11 @@ export function Playground() {
 
   const hangupCall = async () => {
     if (!callId || ended) return;
+    serverVoiceRef.current?.stop();
+    streamVoiceRef.current?.stop();
+    geminiLiveRef.current?.stop();
+    setLiveVoiceOn(false);
+    setGeminiLiveOn(false);
     if (backendMode === "FASTAPI" && callState && callState !== "local_sim") {
       try {
         const res = await fetch(`/api/backend/api/calls/${callId}/hangup`, {
@@ -419,6 +605,163 @@ export function Playground() {
     });
   };
 
+  const toggleLiveVoice = async () => {
+    if (!callId || ended) return;
+    if (liveVoiceOn) {
+      serverVoiceRef.current?.stop();
+      streamVoiceRef.current?.stop();
+      setLiveVoiceOn(false);
+      return;
+    }
+
+    if (voiceStatus.streaming && backendMode === "FASTAPI" && callState && callState !== "local_sim") {
+      try {
+        const client = new StreamVoiceClient();
+        streamVoiceRef.current = client;
+        await client.start(callId, callState, {
+          onEvent: (ev) => {
+            if (ev.type === "transcript" && ev.text) {
+              appendTurn({ role: "caller", tag: "STREAM STT", text: String(ev.text) });
+            } else if (ev.type === "reply" && ev.text) {
+              appendTurn({
+                role: "agent",
+                tag: "AURA · STREAM",
+                text: String(ev.text),
+                lang: ev.lang ? String(ev.lang) : undefined,
+              });
+            }
+            if (typeof ev.tier === "number") setTier(ev.tier);
+            if (ev.state) setCallState(String(ev.state));
+          },
+          onBargeIn: () => {
+            appendTurn({ role: "gate", tag: "BARGE-IN", status: "ALLOW", text: "Caller interrupted — playback flushed" });
+          },
+          onClose: () => setLiveVoiceOn(false),
+        });
+        setLiveVoiceOn(true);
+        return;
+      } catch {
+        /* fall through to ServerVoice VAD */
+      }
+    }
+
+    if (voiceStatus.server_voice && backendMode === "FASTAPI" && callState && callState !== "local_sim") {
+      try {
+        const client = new ServerVoiceClient();
+        serverVoiceRef.current = client;
+        await client.start({
+          onBargeIn: (stopMs) => {
+            appendTurn({
+              role: "gate",
+              tag: "BARGE-IN",
+              status: "ALLOW",
+              text: `Playback stopped in ${stopMs}ms`,
+            });
+            void fetch(`/api/backend/api/calls/${callId}/metrics`, {
+              method: "POST",
+              headers: { "content-type": "application/json", "x-haanji-state": callState },
+              body: JSON.stringify({ name: "barge_in_stop_ms", value: stopMs }),
+            });
+          },
+          onTurn: async (wav) => {
+            setBusy(true);
+            try {
+              const form = new FormData();
+              form.append("audio", wav, "turn.wav");
+              const res = await fetch(`/api/backend/api/calls/${callId}/speak`, {
+                method: "POST",
+                headers: { "x-haanji-state": callState },
+                body: form,
+              });
+              if (!res.ok) throw new Error("speak failed");
+              const data = await res.json();
+              if (data.transcript) appendTurn({ role: "caller", tag: "VOICE", text: data.transcript });
+              if (data.text) appendTurn({ role: "agent", tag: "AURA · VOICE", text: data.text, lang: data.lang });
+              if (typeof data.tier === "number") setTier(data.tier);
+              if (data.state) setCallState(data.state);
+              if (data.audio_b64) client.play(data.audio_b64, data.audio_codec || "wav");
+              void refreshSmsAndLedger(callId, data.state ?? callState);
+            } finally {
+              setBusy(false);
+            }
+          },
+        });
+        setLiveVoiceOn(true);
+        return;
+      } catch {
+        /* fall back to browser speech recognition */
+      }
+    }
+
+    toggleVoiceInput();
+  };
+
+  const replayIntro = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/backend/api/voice/intro", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ language: activeLang, ambient: ambientPreset }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.text) {
+          appendTurn({
+            role: "agent",
+            tag: data.provider === "gemini" ? "AURA · GEMINI" : "AURA · INTRO",
+            text: data.text,
+            lang: activeLang,
+          });
+        }
+        if (data.audio_b64) {
+          const fmt = data.audio_codec === "mp3" ? "mpeg" : data.audio_codec || "wav";
+          const audio = new Audio(`data:audio/${fmt};base64,${data.audio_b64}`);
+          await audio.play();
+        } else if (data.text && speakReplies) {
+          await playServerTts(data.text, activeLang);
+        }
+        return;
+      }
+    } catch {
+      /* fallback below */
+    } finally {
+      setBusy(false);
+    }
+    const fallbackText =
+      "Namaste, welcome to AU Small Finance Bank! I'm AUra, your multilingual voice assistant.";
+    appendTurn({ role: "agent", tag: "AURA · INTRO", text: fallbackText, lang: activeLang });
+    if (speakReplies) void playServerTts(fallbackText, activeLang);
+  };
+
+  const toggleGeminiLive = async () => {
+    if (geminiLiveOn) {
+      geminiLiveRef.current?.stop();
+      setGeminiLiveOn(false);
+      return;
+    }
+    try {
+      const client = new GeminiLiveClient();
+      geminiLiveRef.current = client;
+      await client.start({
+        onReady: () => {
+          setGeminiLiveOn(true);
+          appendTurn({ role: "gate", tag: "GEMINI LIVE", status: "ALLOW", text: "Connected to Gemini Multimodal Live audio." });
+        },
+        onTranscript: (text) => appendTurn({ role: "agent", tag: "AURA · GEMINI", text, lang: activeLang }),
+        onError: (err) => {
+          setGeminiLiveOn(false);
+          appendTurn({ role: "gate", tag: "GEMINI LIVE", status: "REFUSED", text: err });
+        },
+        onClose: () => setGeminiLiveOn(false),
+      });
+    } catch {
+      setGeminiLiveOn(false);
+      appendTurn({ role: "gate", tag: "GEMINI LIVE", status: "REFUSED", text: "Gemini Live unavailable (check GEMINI_API_KEY)." });
+    }
+  };
+
   const toggleVoiceInput = () => {
     if (typeof window === "undefined") return;
     const SpeechRec =
@@ -428,7 +771,7 @@ export function Playground() {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rec = new (SpeechRec as any)();
-    rec.lang = "en-IN";
+    rec.lang = LOCALE_BY_LANG[activeLang] || "en-IN";
     rec.interimResults = false;
     setListening(true);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -455,6 +798,21 @@ export function Playground() {
           <Stamp kind={backendMode === "FASTAPI" ? "cleared" : "sim"} animate={false}>
             {backendMode === "FASTAPI" ? "FASTAPI LIVE" : "LOCAL SIM"}
           </Stamp>
+          <Stamp kind={voiceStatus.streaming ? "cleared" : voiceStatus.server_voice ? "held" : "ink"} animate={false}>
+            {voiceStatus.streaming ? "WS STREAM" : voiceStatus.server_voice ? "SARVAM VAD" : "BROWSER VOICE"}
+          </Stamp>
+          <GhostButton onClick={() => void replayIntro()} disabled={busy} title="Play AUra voice intro">
+            Replay Intro
+          </GhostButton>
+          <GhostButton onClick={() => void toggleGeminiLive()} active={geminiLiveOn} title="Full-duplex Gemini Live Audio">
+            {geminiLiveOn ? "Stop Gemini" : "Gemini Live"}
+          </GhostButton>
+          <GhostButton onClick={() => setSpeakReplies((v) => !v)} active={speakReplies}>
+            {speakReplies ? "Voice On" : "Muted"}
+          </GhostButton>
+          <GhostButton onClick={toggleNoise} active={noiseOn} title="Simulate Indian street noise">
+            {noiseOn ? "Noise On" : "Street Noise"}
+          </GhostButton>
           <TierChip tier={tier} />
           {callId && (
             <GhostButton onClick={hangupCall} variant="danger" disabled={ended}>
@@ -464,34 +822,77 @@ export function Playground() {
         </div>
       </div>
 
-      {/* Caller Picker & Dial Bar */}
-      <div className="doc flex flex-wrap items-center justify-between gap-4 p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="label-caps mr-1">synthetic caller</span>
-          {customers.map((c) => (
-            <GhostButton
-              key={c.index}
-              active={selectedIdx === c.index}
-              onClick={() => setSelectedIdx(c.index)}
-            >
-              {c.first_name} · {c.mobile_masked}
-            </GhostButton>
-          ))}
+      {/* Caller Picker, Language Pills & Dial Bar */}
+      <div className="doc space-y-3 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="label-caps mr-1">synthetic caller</span>
+            {customers.map((c) => (
+              <GhostButton
+                key={c.index}
+                active={selectedIdx === c.index}
+                onClick={() => setSelectedIdx(c.index)}
+              >
+                {c.first_name} · {c.mobile_masked}
+              </GhostButton>
+            ))}
+          </div>
+          <InkButton onClick={() => void startCall(selectedIdx)} disabled={busy} arrow>
+            {callId ? "New call" : "Dial AU Bank"}
+          </InkButton>
         </div>
-        <InkButton onClick={() => void startCall(selectedIdx)} disabled={busy} arrow>
-          {callId ? "New call" : "Dial AU Bank"}
-        </InkButton>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="label-caps mr-1.5">language</span>
+            {LANG_PILLS.map((l) => (
+              <button
+                key={l.code}
+                type="button"
+                onClick={() => setActiveLang(l.code)}
+                className={cn(
+                  "rounded-[3px] border px-2.5 py-1 font-mono text-[11px] transition-colors",
+                  activeLang === l.code
+                    ? "border-ink/40 bg-ink text-paper"
+                    : "border-line2 bg-paper2 text-inksoft hover:text-ink"
+                )}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="label-caps mr-1">ambient</span>
+            {(["none", "office", "call_center"] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setAmbientPreset(p)}
+                className={cn(
+                  "rounded-[3px] border px-2 py-1 font-mono text-[10.5px] uppercase transition-colors",
+                  ambientPreset === p
+                    ? "border-ink/40 bg-ink text-paper"
+                    : "border-line2 bg-paper2 text-inksoft hover:text-ink"
+                )}
+              >
+                {p.replace("_", " ")}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Left: Transcript & Composer */}
         <div className="doc flex min-h-[520px] flex-col overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3">
               <DeskHead size={20} thinking={busy} className="text-ink" />
               <span className="font-mono text-[11.5px] text-ink">
                 {callId ? monoId(callId, 18) : "no active call"}
               </span>
+              <VoiceWaveform active={liveVoiceOn || busy} className="hidden sm:flex" />
             </div>
             <span className="font-mono text-[10.5px] uppercase text-inksoft">
               {ended ? `ended · ${outcome ?? "closed"}` : awaiting ? `awaiting ${awaiting}` : callId ? "connected" : "idle"}
@@ -573,14 +974,19 @@ export function Playground() {
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              disabled={!callId || ended || busy}
-              placeholder={callId ? "Speak or type in English, Hindi, Hinglish, Gujarati, Marathi…" : "Dial AU Bank first…"}
+              disabled={ended || busy}
+              placeholder="Speak or type in 22 Indian languages (starts call automatically)…"
               className="h-9 flex-1 rounded-[4px] border border-line2 bg-paper px-3 text-[13px] text-ink placeholder:text-inksoft focus:border-ink/40 focus:outline-none disabled:opacity-40"
             />
-            <GhostButton onClick={toggleVoiceInput} disabled={!callId || ended || busy} active={listening} title="Browser speech input">
-              {listening ? "Listening…" : "Mic"}
+            <GhostButton
+              onClick={() => void toggleLiveVoice()}
+              disabled={!callId || ended || busy}
+              active={listening || liveVoiceOn}
+              title="Live Voice (WebSocket / Sarvam VAD / Browser Mic)"
+            >
+              {liveVoiceOn ? "Stop Voice" : listening ? "Listening…" : "Live Mic"}
             </GhostButton>
-            <InkButton type="submit" disabled={!callId || ended || busy || !input.trim()} className="h-9 px-4">
+            <InkButton type="submit" disabled={ended || busy || !input.trim()} className="h-9 px-4">
               Send
             </InkButton>
           </form>
@@ -594,6 +1000,7 @@ export function Playground() {
               <ManifestRow left="caller" right={customers[selectedIdx]?.first_name ?? "—"} />
               <ManifestRow left="debit last-4 hint" right={`•••• ${customers[selectedIdx]?.debit_card_last4_hint ?? "—"}`} mono />
               <ManifestRow left="trust tier" right={`Tier ${tier}`} mono />
+              <ManifestRow left="language" right={activeLang.toUpperCase()} mono />
               <ManifestRow left="awaiting" right={awaiting ?? "none"} mono />
             </div>
           </div>
@@ -613,8 +1020,13 @@ export function Playground() {
             </div>
           </div>
 
-          <div className="doc p-4">
-            <SectionLabel>dtmf keypad</SectionLabel>
+          <div className={cn("doc p-4", dtmfFallback && "border-held/60")}>
+            <SectionLabel>dtmf keypad {dtmfFallback ? "· fallback active" : ""}</SectionLabel>
+            {dtmfFallback && (
+              <p className="mt-2 font-mono text-[10.5px] text-held">
+                2 voice retries detected — enter OTP/last-4 via keypad.
+              </p>
+            )}
             <div className="mt-3 grid grid-cols-3 gap-1.5">
               {["1", "2", "3", "4", "5", "6", "7", "8", "9", "CLR", "0", "OK"].map((k) => (
                 <button
