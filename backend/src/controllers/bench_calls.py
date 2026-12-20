@@ -1,9 +1,9 @@
 """Whole-call benchmark: a scripted caller drives a real `StreamSession` (hold, barge-in, backchannels, lock, ledger).
 
 Hermetic mode (this module, run in pytest): the caller speaks text straight into `on_final`, the speech model and the
-voice are fakes, so what is measured is everything in HaanJi's own path: task success on the final bank state, control
-compliance, what HaanJi sent to the voice versus what it displayed, turn-taking, and the time from the caller's last
-word to HaanJi's reply. It does NOT measure real speech recognition, real synthesis or the network: a live mode with a
+voice are fakes, so what is measured is everything in AUra's own path: task success on the final bank state, control
+compliance, what AUra sent to the voice versus what it displayed, turn-taking, and the time from the caller's last
+word to AUra's reply. It does NOT measure real speech recognition, real synthesis or the network: a live mode with a
 simulated caller voice (see issue #70) is not built yet.
 """
 from __future__ import annotations
@@ -17,14 +17,14 @@ from types import SimpleNamespace
 
 import yaml
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.bench import _customer, _fill, audit_controls, bench_kb
-from haanji.runtime import Runtime
-from haanji.voice import turns
-from haanji.voice.stream import StreamSession
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.bench import _customer, _fill, audit_controls, bench_kb
+from aura.runtime import Runtime
+from aura.voice import turns
+from aura.voice.stream import StreamSession
 
-BENCH = Path(__file__).resolve().parents[2] / "bench"
+BENCH = Path(__file__).resolve().parents[3] / "bench"
 TARGETS = {"turn_p50_ms": 900, "turn_p95_ms": 1800, "false_interruption_pct": 2.0}   # Sarvam's "good" lines
 STEP_TIMEOUT_S = 5.0
 
@@ -108,10 +108,10 @@ async def _play(sc: dict) -> dict:
                 stopped = sum(1 for m in out if m.get("type") == "stop") > stops
                 if should_stop and not stopped:
                     missed_stops += 1
-                    problems.append(f"step {i}: '{step[key]}' did not stop HaanJi")
+                    problems.append(f"step {i}: '{step[key]}' did not stop AUra")
                 if not should_stop and stopped:
                     false_stops += 1
-                    problems.append(f"step {i}: '{step[key]}' wrongly stopped HaanJi")
+                    problems.append(f"step {i}: '{step[key]}' wrongly stopped AUra")
     await s.drain(timeout=1.0)
     eng.hangup()
     final = sc.get("final", {})
@@ -135,7 +135,7 @@ async def _play(sc: dict) -> dict:
         if _fill(fact, c) not in " ".join(replies_shown):
             problems.append(f"must_say missing: {_fill(fact, c)}")
     violations = audit_controls(events)
-    # spoken fidelity: everything HaanJi displayed in a reply was also handed to the voice, in order
+    # spoken fidelity: everything AUra displayed in a reply was also handed to the voice, in order
     shown_speak = [m.get("speak", "") for m in out if m.get("type") == "reply"]
     said = " ".join(voice.said)
     lost = [x for x in shown_speak if x and x.split(".")[0].strip() and x.split(".")[0].strip()[:30] not in said]
@@ -196,7 +196,7 @@ def report(res: dict) -> str:
              "and the scenarios were written by an AI assistant for this benchmark and need a native speaker's review.", "",
              "## Scope and limits", "",
              "- Not measured here: real speech recognition, real synthesis, the network, a simulated caller voice, noise.",
-             "  The latency below is HaanJi's own path plus the deliberate hold; real calls add provider time.",
+             "  The latency below is AUra's own path plus the deliberate hold; real calls add provider time.",
              "- The caller is deterministic, so pass^k equals pass@1 (every try plays the same script). The k-try figure",
              "  only becomes informative with a model-driven caller (see the separate --live benchmark).",
              "- A scenario passes only if every step's move and text, the final bank state, the department and the audit of",
@@ -222,7 +222,7 @@ def load() -> list[dict]:
 
 def measure_pauses(path: Path | None = None) -> dict:
     """The end-of-turn hold on text alone (issue #63). For each `split` case the caller pauses after the first part:
-    a false cut is a first part judged finished, so HaanJi would answer half a sentence. For each `whole` case a hold
+    a false cut is a first part judged finished, so AUra would answer half a sentence. For each `whole` case a hold
     is wasted time: the sentence was complete. Compared with no hold at all, where every split is a false cut.
     The added delay is the hold itself (HOLD_S) on every held first part and on every wrongly held whole sentence.
     This is the text layer only; the Smart Turn audio layer is not measured."""

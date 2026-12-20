@@ -1,8 +1,8 @@
-"""Whole-call benchmark, live mode (issue #70). Needs SARVAM_API_KEY and the LLM_* settings. Run: uv run haanji bench --live
+"""Whole-call benchmark, live mode (issue #70). Needs SARVAM_API_KEY and the LLM_* settings. Run: uv run aura bench --live
 
-A model plays the caller from a persona and a goal. A Sarvam stock voice that is not HaanJi's speaks each caller line as
+A model plays the caller from a persona and a goal. A Sarvam stock voice that is not AUra's speaks each caller line as
 8 kHz audio (optionally with noise), Sarvam speech-to-text hears it exactly as it hears a real caller (`voice.sarvam.hear`),
-and the transcript goes through the engine. HaanJi's reply is then synthesised and heard again, so what HaanJi *said* can be
+and the transcript goes through the engine. AUra's reply is then synthesised and heard again, so what AUra *said* can be
 compared with what it meant to say. Grading is deterministic and mirrors the hermetic benchmark: final bank state, control
 audit, spoken-fact check, per-turn latency. The caller model is never a gate on success.
 
@@ -23,13 +23,13 @@ from typing import Callable
 
 import yaml
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.bench import _customer, _fill, audit_controls, bench_kb
-from haanji.bench_calls import TARGETS, _pct
-from haanji.runtime import Runtime
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.bench import _customer, _fill, audit_controls, bench_kb
+from aura.bench_calls import TARGETS, _pct
+from aura.runtime import Runtime
 
-BENCH = Path(__file__).resolve().parents[2] / "bench"
+BENCH = Path(__file__).resolve().parents[3] / "bench"
 END = "<END>"
 CALLER_PROMPT = """You play a bank customer phoning a voice assistant. Stay in character and speak ONLY what the customer says out loud,
 in the customer's language, in one short sentence. No stage directions, no quotes.
@@ -55,8 +55,8 @@ class LlmCaller:
 
     def next(self, persona: str, goal: str, history: list[tuple[str, str]]) -> str:
         msgs = [{"role": "system", "content": CALLER_PROMPT.format(persona=persona, goal=goal, end=END)}]
-        for who, text in history:                       # HaanJi speaks as the "user" from the caller model's side
-            msgs.append({"role": "user" if who == "haanji" else "assistant", "content": text})
+        for who, text in history:                       # AUra speaks as the "user" from the caller model's side
+            msgs.append({"role": "user" if who == "aura" else "assistant", "content": text})
         if len(msgs) == 1:
             msgs.append({"role": "user", "content": "(the line connects; the assistant greets you)"})
         return self._complete(msgs, 0.3)
@@ -101,9 +101,9 @@ def _norm(s: str) -> str:
 
 
 def spoken_fact_check(shown: str, heard: str) -> list[str]:
-    """Facts in the displayed reply that are missing from what speech-to-text heard of HaanJi's audio. Digits are compared
+    """Facts in the displayed reply that are missing from what speech-to-text heard of AUra's audio. Digits are compared
     ignoring spaces, hyphens and case, since a recogniser may write "4 5 2 1" or "4521"."""
-    from haanji.lang.digits import normalize_spoken_digits
+    from aura.lang.digits import normalize_spoken_digits
     # the recogniser writes spoken digits as words ("paanch paanch chhah aath"), so turn them back into digits first
     heard_n = _norm(normalize_spoken_digits(heard))
     return [f for f in facts(shown) if _norm(f) not in heard_n]
@@ -111,7 +111,7 @@ def spoken_fact_check(shown: str, heard: str) -> list[str]:
 
 def play(sc: dict, caller, speak: Callable, hear: Callable, say_and_hear: Callable, seed: int = 0) -> dict:
     """One call. `speak(text, lang, voice) -> wav bytes`, `hear(wav, known_lang) -> (transcript, lang_hint, stt_ms)`,
-    `say_and_hear(text, lang) -> (heard_text, ms)` (HaanJi's voice and then the recogniser)."""
+    `say_and_hear(text, lang) -> (heard_text, ms)` (AUra's voice and then the recogniser)."""
     rt = Runtime.create(bank=SimulatedCoreBanking(generate()), kb=bench_kb())
     c = _customer(rt.bank, sc["customer"])
     eng = rt.new_call(c["mobile"] if c else "9000000000")
@@ -119,7 +119,7 @@ def play(sc: dict, caller, speak: Callable, hear: Callable, say_and_hear: Callab
     mismatches: list[str] = []
     last_turn = False
     r = eng.greet()
-    history.append(("haanji", r.text))
+    history.append(("aura", r.text))
     known_lang = None
     for turn in range(sc.get("max_turns", 8)):
         if eng.ended:
@@ -143,7 +143,7 @@ def play(sc: dict, caller, speak: Callable, hear: Callable, say_and_hear: Callab
             r = eng.handle(transcript, lang_hint=hint)
             last_turn = hang_up
             latency.append({"stt_ms": round(stt_ms), "turn_ms": round((time.perf_counter() - t0) * 1000)})
-        history.append(("haanji", r.text))
+        history.append(("aura", r.text))
         said_all.append(r.text)
         if r.speak:
             heard, tts_ms = say_and_hear(r.speak, r.lang)
@@ -216,12 +216,12 @@ def run_live(scenarios: list[dict], caller, speak, hear, say_and_hear, k: int = 
 def report(res: dict, first_run: bool = True) -> str:
     t, tm, sm = res["targets"], res["turn_ms"], res["stt_ms"]
     lines = ["# Whole-call benchmark, live mode", "",
-             "A model plays the caller; a Sarvam stock voice (not HaanJi's) speaks it at 8 kHz; Sarvam speech-to-text hears it; HaanJi's",
+             "A model plays the caller; a Sarvam stock voice (not AUra's) speaks it at 8 kHz; Sarvam speech-to-text hears it; AUra's",
              "reply is spoken and heard again to check the facts. Synthetic customers only. Scenarios in `bench/calls_live.yaml` were",
              "written by an AI before the first run and need a native speaker's review.", "",
              "## Scope and limits", "",
              "- The caller model is cooperative and the voices are clean synthetic ones: easier than real callers.",
-             "- Latency is caller speech synthesis plus recognition plus HaanJi's engine. HaanJi's own speech synthesis is measured",
+             "- Latency is caller speech synthesis plus recognition plus AUra's engine. AUra's own speech synthesis is measured",
              "  only for the fact check, not added to the turn time.",
              "- The caller model's wording varies between tries, so pass^k here is informative, unlike the scripted benchmark.",
              "- The first run is kept below as it was.", "", "## Results", "",
@@ -255,8 +255,8 @@ def load() -> list[dict]:
 # ---------------------------------------------------------------------- the real parts (not run end to end when written)
 def real_parts(noise_db: float | None = None):
     """(caller, speak, hear, say_and_hear) wired to Sarvam and the caller model. Raises if a key is missing."""
-    from haanji.bench_audio import RATE, TTS_LANG, add_noise, to_wav
-    from haanji.voice.sarvam import SarvamVoice, hear as sarvam_hear
+    from aura.bench_audio import RATE, TTS_LANG, add_noise, to_wav
+    from aura.voice.sarvam import SarvamVoice, hear as sarvam_hear
     voice = SarvamVoice()
     caller = LlmCaller()
     if not voice.enabled or not caller.enabled:
@@ -265,8 +265,8 @@ def real_parts(noise_db: float | None = None):
     def speak(text, lang, speaker):
         import struct
         import httpx
-        from haanji.lang.registry import sarvam_code
-        from haanji.voice.sarvam import BASE
+        from aura.lang.registry import sarvam_code
+        from aura.voice.sarvam import BASE
         r = httpx.post(f"{BASE}/text-to-speech", headers={"api-subscription-key": voice.key}, timeout=30, json={
             "text": text, "language_code": sarvam_code(TTS_LANG.get(lang, lang)), "model": voice.tts_model,
             "speaker": speaker, "speech_sample_rate": RATE, "output_audio_codec": "linear16"})

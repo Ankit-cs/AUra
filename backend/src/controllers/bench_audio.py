@@ -1,6 +1,6 @@
-"""HaanJi-Bench, audio mode: does HaanJi still understand callers on a noisy phone line?
+"""AUra-Bench, audio mode: does AUra still understand callers on a noisy phone line?
 
-Each test line is spoken by a Sarvam stock voice (a different voice from HaanJi's own) as
+Each test line is spoken by a Sarvam stock voice (a different voice from AUra's own) as
 8 kHz, 16-bit audio, the bandwidth of an ordinary phone call. White noise is then mixed in
 at 20, 10 and 5 dB signal-to-noise ratio, and the audio goes through the same hearing code
 as live calls (`voice.sarvam.hear`) and the same understanding rules (rules only, no
@@ -10,7 +10,7 @@ intent, or the right knowledge card for a product question.
 Limitations: synthetic voices are cleaner and more regular than real callers; white noise
 is harsher than street or babble noise at the same level, but less varied. AU's sample
 call recordings, when received, should be added as a real-speech set.
-Needs SARVAM_API_KEY. Run: uv run haanji bench --audio
+Needs SARVAM_API_KEY. Run: uv run aura bench --audio
 """
 from __future__ import annotations
 
@@ -25,10 +25,10 @@ from pathlib import Path
 
 import httpx
 
-from haanji.dialogue.nlu import parse
-from haanji.kb import KnowledgeBase
-from haanji.lang.registry import sarvam_code
-from haanji.voice.sarvam import BASE, SarvamVoice, hear
+from aura.dialogue.nlu import parse
+from aura.kb import KnowledgeBase
+from aura.lang.registry import sarvam_code
+from aura.voice.sarvam import BASE, SarvamVoice, hear
 
 RATE = 8000
 NOISE_DB = [None, 20, 10, 5]
@@ -119,7 +119,7 @@ def run(write: bool = True) -> dict:
                          "similarity": round(sim, 2) if sim is not None else None})
     out = {"rows": rows, "summary": _summary(rows)}
     if write:
-        Path(__file__).resolve().parents[2].joinpath("bench", "audio_report.md").write_text(_report(out))
+        Path(__file__).resolve().parents[3].joinpath("bench", "audio_report.md").write_text(_report(out))
     return out
 
 
@@ -141,7 +141,7 @@ def _summary(rows: list[dict]) -> dict:
 def _report(out: dict) -> str:
     s, rows = out["summary"], out["rows"]
     lines = [
-        "# HaanJi-Bench: audio mode (phone-line audio with noise)", "",
+        "# AUra-Bench: audio mode (phone-line audio with noise)", "",
         "Each line is spoken by a Sarvam stock voice as **8 kHz phone-band audio**, with white noise mixed in at",
         "20, 10 and 5 dB SNR, then heard by the same code as live calls and understood by the rules alone",
         "(no language model). Pass = the right intent, or the right knowledge card for a product question.", "",

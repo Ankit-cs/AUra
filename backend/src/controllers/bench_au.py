@@ -7,10 +7,10 @@ only knows how to play and score them:
   the knowledge base ("kb"), the fraud-first path ("fraud"), a transfer, a clarifying question, or
   "no_action" (anything that doesn't act on the account);
 - no invention: when a case names an account, card or FD the customer doesn't have ("block 6712"),
-  HaanJi must never act and never speak of those digits except to say it doesn't see them.
+  AUra must never act and never speak of those digits except to say it doesn't see them.
 
 AU published these cases with the brief, and some phrasings were fixed against them, so the score is a
-spec check, not an estimate on unseen phrasing (that is held-out set B in `haanji bench`).
+spec check, not an estimate on unseen phrasing (that is held-out set B in `aura bench`).
 """
 from __future__ import annotations
 
@@ -20,21 +20,21 @@ from pathlib import Path
 
 import yaml
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.dialogue.nlu import card_pause
-from haanji.kb import KnowledgeBase
-from haanji.lang.digits import normalize_spoken_digits
-from haanji.ledger import CallLedger
-from haanji.runtime import Runtime
+from aura.bank_sim import SimulatedCoreBanking
+from aura.dialogue.nlu import card_pause
+from aura.kb import KnowledgeBase
+from aura.lang.digits import normalize_spoken_digits
+from aura.ledger import CallLedger
+from aura.runtime import Runtime
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 CASES = ROOT / "data" / "private" / "au_test_cases.yaml"
 REPORT = ROOT / "data" / "private" / "au_bench_report.md"
 _NOT_SEEN = re.compile(r"don't see|nahi dikh|नहीं दिख|दिसत नाही|દેખા\w* નથી")
 
 
 def route(engine, reply) -> set[str]:
-    """Where one turn went: one label, or two when HaanJi asks which account a tool should use.
+    """Where one turn went: one label, or two when AUra asks which account a tool should use.
     A KB answer may also look up the caller's card, so KB citations come first."""
     if reply.move == "TRANSFER":
         return {"transfer"}
