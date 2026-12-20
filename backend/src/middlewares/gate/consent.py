@@ -20,7 +20,7 @@ class Answer(str, Enum):
 _YES = [
     # English / Hinglish (Roman)
     r"yes", r"yeah", r"yep", r"sure", r"ok(ay)?", r"confirm(ed)?",
-    r"haa+n?", r"ha+", r"haanji", r"han ji", r"ji haa*n", r"bilkul", r"theek hai", r"thik hai",
+    r"haa+n?", r"ha+", r"aura", r"han ji", r"ji haa*n", r"bilkul", r"theek hai", r"thik hai",
     r"zaroor", r"sahi hai", r"absolutely", r"definitely", r"of course", r"certainly", r"al(l )?right",
     # Hindi
     r"हाँ", r"हां", r"जी हाँ", r"जी", r"ठीक है", r"बिल्कुल", r"ज़रूर", r"जरूर",

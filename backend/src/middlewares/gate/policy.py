@@ -23,8 +23,8 @@ from dataclasses import asdict, dataclass, field
 from enum import IntEnum
 from typing import Callable
 
-from haanji.bank_sim import ActionResult, BankError, SimulatedCoreBanking
-from haanji.bank_sim.core import BLOCK_MODES, CHANNELS
+from aura.bank_sim import ActionResult, BankError, SimulatedCoreBanking
+from aura.bank_sim.core import BLOCK_MODES, CHANNELS
 
 from .consent import Answer, classify
 from .masking import last4

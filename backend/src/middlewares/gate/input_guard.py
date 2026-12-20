@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from haanji.gate.output_guard import _fold
+from aura.gate.output_guard import _fold
 
 _RELATIVES = (r"wife|husband|friend|brother|sister|father|mother|neighbou?r|boss|colleague|cousin|uncle|aunt|son|daughter")
 

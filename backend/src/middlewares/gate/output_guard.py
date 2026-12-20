@@ -23,9 +23,9 @@ from dataclasses import dataclass
 from decimal import Decimal
 from functools import lru_cache
 
-from haanji.dialogue.speech import number_words
-from haanji.gate.masking import _LONG_DIGITS, redact
-from haanji.lang.digits import normalize_spoken_digits
+from aura.dialogue.speech import number_words
+from aura.gate.masking import _LONG_DIGITS, redact
+from aura.lang.digits import normalize_spoken_digits
 
 MAX_SENTENCES = 2
 MAX_CHARS = 220
@@ -130,8 +130,8 @@ def _script_ok(text: str, lang: str) -> bool:
         return not (_DEV.search(text) or _GUJ.search(text) or _OTHER_INDIC.search(text))
     own = len(_SCRIPT[lang].findall(text))
     other = len(_GUJ.findall(text) if lang != "gu" else _DEV.findall(text)) + len(_OTHER_INDIC.findall(text))
-    # Roman words are fine for brand names and acronyms (AU, EMI, HaanJi), not for sentences
-    latin = sum(len(w) for w in re.findall(r"[A-Za-z]+", text) if not (w.isupper() or w.lower() == "haanji"))
+    # Roman words are fine for brand names and acronyms (AU, EMI, AUra), not for sentences
+    latin = sum(len(w) for w in re.findall(r"[A-Za-z]+", text) if not (w.isupper() or w.lower() == "aura"))
     return other == 0 and own > 0 and own / (own + latin) >= 0.6
 
 

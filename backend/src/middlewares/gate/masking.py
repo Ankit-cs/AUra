@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-from haanji.lang.digits import normalize_spoken_digits
+from aura.lang.digits import normalize_spoken_digits
 
 _SECRET_WORDS = r"(otp|pin|cvv|password|passcode|mpin|ओटीपी|पिन|पासवर्ड)"
 # a secret word followed (within a few tokens) by digits
@@ -176,7 +176,7 @@ def redact(text: str) -> str:
 
 def id_kinds(text: str) -> set[str]:
     """Which Indian identifiers the text contains: pan, aadhaar, voter, passport, upi, email. Used to tell the caller
-    that HaanJi does not need the number. An Aadhaar-shaped number that fails the checksum is not reported."""
+    that AUra does not need the number. An Aadhaar-shaped number that fails the checksum is not reported."""
     return _scan(text)[1]
 
 
