@@ -1,7 +1,7 @@
 [project]
-name = "haanji"
+name = "aura"
 version = "0.1.0"
-description = "HaanJi: a multilingual inbound voice agent for banking, where the AI talks and a Policy Gate decides."
+description = "AUra: a multilingual inbound voice agent for banking, where the AI talks and a Policy Gate decides."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -21,14 +21,14 @@ llm = ["openai>=1.40"]
 dev = ["pytest>=8.0", "httpx>=0.27"]
 
 [project.scripts]
-haanji = "haanji.cli:main"
+aura = "aura.cli:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["backend/haanji"]
+packages = ["backend/aura"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
