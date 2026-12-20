@@ -1,7 +1,7 @@
 """Contact-centre analytics computed only from the call ledger.
 
-Answers the questions a service manager asks: how many calls HaanJi resolved on its own,
-where callers were transferred and why, what people asked that HaanJi couldn't answer,
+Answers the questions a service manager asks: how many calls AUra resolved on its own,
+where callers were transferred and why, what people asked that AUra couldn't answer,
 which journeys cause friction, the language mix, security events and latency. Free text
 in the ledger is already redacted, so nothing here exposes account data.
 """

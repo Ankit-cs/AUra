@@ -18,8 +18,8 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from haanji.crypto import DecryptError, derive, open_sealed, seal
-from haanji.gate.masking import redact
+from aura.crypto import DecryptError, derive, open_sealed, seal
+from aura.gate.masking import redact
 
 GENESIS = "0" * 64
 ENC_PREFIX = "enc:v1:"
@@ -76,7 +76,7 @@ def is_database_url(path) -> bool:
 class _Postgres:
     """The few statements the ledger needs, on one connection per process (reopened if it drops)."""
 
-    def __init__(self, url: str, table: str = "haanji_events"):
+    def __init__(self, url: str, table: str = "aura_events"):
         if not table.replace("_", "").isalnum():
             raise ValueError("table name must be letters, digits and underscores")
         self._url, self.table, self._conn = url, table, None
@@ -135,7 +135,7 @@ def _digest(prev_hash: str, ts: str, call_id: str, event: str, payload: str) -> 
 
 
 class CallLedger:
-    def __init__(self, path: str | Path = ":memory:", key: bytes | None = None, table: str = "haanji_events"):
+    def __init__(self, path: str | Path = ":memory:", key: bytes | None = None, table: str = "aura_events"):
         self._key = key if key is not None else derive("ledger")
         self._lock = threading.Lock()
         self._pg = _Postgres(path, table) if is_database_url(path) else None
@@ -204,7 +204,7 @@ class CallLedger:
                                  "VALUES (?,?,?,?,?,?)", (ts, call_id, event, body, prev, h))
                 self._db.commit()
         if event == "llm_turn":
-            from haanji.turn_trace import record_ms
+            from aura.turn_trace import record_ms
             record_ms("llm", payload.get("ms", 0))
         return h
 

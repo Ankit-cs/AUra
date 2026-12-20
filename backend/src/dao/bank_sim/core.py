@@ -4,7 +4,7 @@ A stand-in for the bank's real systems, built over synthetic data (or the AU dat
 when it arrives). Every response carries `source: SIMULATED_CBS` so nobody can mistake it
 for a real integration.
 
-Only the Policy Gate (`haanji.gate`) is allowed to call this module. The language model
+Only the Policy Gate (`aura.gate`) is allowed to call this module. The language model
 never sees it directly.
 """
 from __future__ import annotations
@@ -56,9 +56,9 @@ class SimulatedCoreBanking:
 
     @classmethod
     def load(cls, path: Path | None = None) -> "SimulatedCoreBanking":
-        """HAANJI_BANK_DATA points at another data file (AU's imported package lives in the
+        """AURA_BANK_DATA points at another data file (AU's imported package lives in the
         gitignored data/private/ folder); without it the synthetic look-alike is used."""
-        path = path or Path(os.environ.get("HAANJI_BANK_DATA") or DEFAULT_DATA)
+        path = path or Path(os.environ.get("AURA_BANK_DATA") or DEFAULT_DATA)
         if not path.exists() and path == DEFAULT_DATA:
             from .synthetic import write
             write(path)

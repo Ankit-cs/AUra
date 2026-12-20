@@ -6,7 +6,7 @@ matched by meaning, not exact spelling ("Mobile No.", "mobile number" and "MOBIL
 The report lists every field it could not find, so a gap is visible on day one instead of
 showing up as a wrong answer on a call.
 
-    haanji import-bank AU_data.xlsx --out data/synthetic/bank.json
+    aura import-bank AU_data.xlsx --out data/synthetic/bank.json
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
-from haanji.bank_sim.synthetic import ACCOUNT_TO_DEBIT_CARD
+from aura.bank_sim.synthetic import ACCOUNT_TO_DEBIT_CARD
 
 
 def _n(h) -> str:
