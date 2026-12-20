@@ -1,4 +1,4 @@
-"""Text-mode call simulator: `haanji chat`.
+"""Text-mode call simulator: `aura chat`.
 
 Type what the caller says. Commands:
   /otp 123456   type a one-time code on the keypad (DTMF), the only way codes reach the gate
@@ -11,16 +11,16 @@ from __future__ import annotations
 import argparse
 import sys
 
-from haanji.runtime import Runtime
+from aura.runtime import Runtime
 
 
 def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(prog="haanji")
+    ap = argparse.ArgumentParser(prog="aura")
     sub = ap.add_subparsers(dest="cmd", required=True)
     chat = sub.add_parser("chat", help="simulate a call in text mode")
     chat.add_argument("--customer", type=int, default=0, help="index of the synthetic customer calling")
     chat.add_argument("--unknown-caller", action="store_true", help="call from an unregistered number")
-    bench = sub.add_parser("bench", help="run HaanJi-Bench and write bench/report.md")
+    bench = sub.add_parser("bench", help="run AUra-Bench and write bench/report.md")
     bench.add_argument("--hybrid", action="store_true",
                        help="also score the held-out sets with the language-model fallback (needs LLM_* keys)")
     tr = sub.add_parser("traffic", help="fill the server's ledger with demo calls for the dashboard")
@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> None:
         import json
         from pathlib import Path
 
-        from haanji.bank_sim.importer import convert
+        from aura.bank_sim.importer import convert
         try:
             bank, rep = convert(args.xlsx)
         except ValueError as err:
@@ -50,12 +50,12 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd == "kb-check":
         _kb_check(args.path)
         return
-    from haanji.config import load_env
+    from aura.config import load_env
     load_env()
     if args.cmd == "traffic":
-        from haanji.api import LEDGER_PATH
-        from haanji.bench import simulate_traffic
-        from haanji.ledger import CallLedger
+        from aura.api import LEDGER_PATH
+        from aura.bench import simulate_traffic
+        from aura.ledger import CallLedger
         led = CallLedger(args.ledger or LEDGER_PATH)
         print(f"{simulate_traffic(led)} demo calls written to {args.ledger or LEDGER_PATH}; open /dashboard")
         return
@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> None:
         return
     if args.cmd == "bench" and args.audio:
         import json as _json
-        from haanji.bench_audio import run as run_audio
+        from aura.bench_audio import run as run_audio
         print(_json.dumps(run_audio()["summary"], indent=1, ensure_ascii=False))
         print("report: bench/audio_report.md")
         return
@@ -73,9 +73,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd == "bench":
         import json
         import os
-        os.environ["HAANJI_NLU"] = "rules"  # the standard benchmark is deterministic and offline
+        os.environ["AURA_NLU"] = "rules"  # the standard benchmark is deterministic and offline
 
-        from haanji.bench import run
+        from aura.bench import run
         print(json.dumps(run()["summary"], indent=1, ensure_ascii=False))
         return
 
@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> None:
     print(f"[SIMULATED] Incoming call from {mobile[:2]}XXXXXX{mobile[-2:]}"
           + ("" if args.unknown_caller else f"  (demo hint: debit card ends {c['debit_card']['last4']})"))
     eng = rt.new_call(mobile)
-    print(f"HaanJi: {eng.greet().text}")
+    print(f"AUra: {eng.greet().text}")
     for line in sys.stdin if not sys.stdin.isatty() else iter(lambda: input("You: "), None):
         line = line.strip()
         if not line:
@@ -104,7 +104,7 @@ def main(argv: list[str] | None = None) -> None:
             continue
         r = eng.keypad(line.split()[1]) if line.startswith("/otp") else eng.handle(line)
         gate = ", ".join(f"{g['kind']}" + (f"({g['tool']})" if g["tool"] else "") for g in r.gate)
-        print(f"HaanJi [{r.move}{' | gate: ' + gate if gate else ''}]: {r.text}")
+        print(f"AUra [{r.move}{' | gate: ' + gate if gate else ''}]: {r.text}")
         if r.handoff:
             print(f"[handoff -> {r.handoff['department']}] {r.handoff['reason']}")
         if r.end_call:
@@ -117,15 +117,15 @@ def _check_keys() -> None:
     """Live check of each configured key. Never prints a key."""
     import os
 
-    from haanji.dialogue.llm_nlu import LlmUnderstanding
-    from haanji.voice.sarvam import SarvamError, SarvamVoice
+    from aura.dialogue.llm_nlu import LlmUnderstanding
+    from aura.voice.sarvam import SarvamError, SarvamVoice
 
     v = SarvamVoice()
     if not v.enabled:
         print("Sarvam: SARVAM_API_KEY is empty in .env -> browser voice will be used")
     else:
         try:
-            t = v.synthesize("Namaste, main HaanJi hoon.", "hinglish")
+            t = v.synthesize("Namaste, main AUra hoon.", "hinglish")
             print(f"Sarvam: OK, text-to-speech answered in {t.ms:.0f} ms ({v.tts_model}, voice {v.speaker})")
         except SarvamError as e:
             print(f"Sarvam: FAILED - {e}")
@@ -134,11 +134,11 @@ def _check_keys() -> None:
         print("Language model: LLM_API_KEY / LLM_MODEL empty -> rules only")
     else:
         p = llm("someone pinched my wallet with the plastic in it")
-        mode = os.environ.get("HAANJI_NLU", "rules")
+        mode = os.environ.get("AURA_NLU", "rules")
         if p is None:
             print(f"Language model: FAILED - no valid answer from {llm.model} (check base URL, key and model name)")
         else:
-            print(f"Language model: OK, {llm.model} read the test sentence as '{p.intent}' (HAANJI_NLU={mode})")
+            print(f"Language model: OK, {llm.model} read the test sentence as '{p.intent}' (AURA_NLU={mode})")
 
 
 def _bench_hybrid() -> None:
@@ -148,14 +148,14 @@ def _bench_hybrid() -> None:
 
     import yaml
 
-    from haanji.dialogue.llm_nlu import LlmUnderstanding
-    from haanji.dialogue.nlu import parse
+    from aura.dialogue.llm_nlu import LlmUnderstanding
+    from aura.dialogue.nlu import parse
 
     llm = LlmUnderstanding()
     if not llm.enabled:
         print("Set LLM_API_KEY and LLM_MODEL in .env first.")
         return
-    bench = Path(__file__).resolve().parents[2] / "bench"
+    bench = Path(__file__).resolve().parents[3] / "bench"
     for name in ("heldout_cases.yaml", "heldout_b_cases.yaml"):
         cases = yaml.safe_load((bench / name).read_text())
         rules = hybrid = wrong = 0
@@ -187,8 +187,8 @@ def _kb_check(path: str | None) -> None:
     from collections import Counter
     from pathlib import Path
 
-    from haanji.kb import KnowledgeBase
-    from haanji.kb.store import CATEGORIES, KBError
+    from aura.kb import KnowledgeBase
+    from aura.kb.store import CATEGORIES, KBError
     try:
         kb = KnowledgeBase(Path(path)) if path else KnowledgeBase()
     except KBError as err:

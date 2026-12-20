@@ -1,6 +1,6 @@
 """HTTP API for the browser call screen and the agent desk.
 
-Run: uv run uvicorn haanji.api:app --reload --app-dir backend
+Run: uv run uvicorn aura.api:app --reload --app-dir backend
 """
 from __future__ import annotations
 
@@ -17,31 +17,34 @@ from pathlib import Path
 
 import time
 
-from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from haanji.dialogue.engine import CallEngine, Reply
-from haanji.config import load_env
-from haanji.runtime import Runtime
-from haanji.state import StateError, dump as dump_state, load as load_state
-from haanji.voice.ambient_mixer import AmbientMixer
-from haanji.voice.chunking import first_and_rest
-from haanji.voice.piper_tts import PiperVoice
-from haanji.voice.sarvam import SarvamError, SarvamVoice, hear
-from haanji.voice.tts_stream import for_call
+from aura.dialogue.engine import CallEngine, Reply
+from aura.config import load_env
+from aura.runtime import Runtime
+from aura.state import StateError, dump as dump_state, load as load_state
+from aura.voice.ambient_mixer import AmbientMixer
+from aura.voice.chunking import first_and_rest
+from aura.voice.echo import is_self_echo
+from aura.voice.elevenlabs import build_voice
+from aura.voice.exotel import ExotelClient
+from aura.voice.piper_tts import PiperVoice
+from aura.voice.sarvam import SarvamError, SarvamVoice, hear
+from aura.voice.tts_stream import for_call
 
-FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
-log = logging.getLogger("haanji")
-_DEFAULT_LEDGER = "/tmp/haanji_ledger.sqlite" if os.environ.get("VERCEL") else str(Path(__file__).resolve().parents[2] / "haanji_ledger.sqlite")
-LEDGER_PATH = os.environ.get("HAANJI_LEDGER", _DEFAULT_LEDGER)
+FRONTEND = Path(__file__).resolve().parents[3] / "frontend"
+log = logging.getLogger("aura")
+_DEFAULT_LEDGER = "/tmp/aura_ledger.sqlite" if os.environ.get("VERCEL") else str(Path(__file__).resolve().parents[2] / "aura_ledger.sqlite")
+LEDGER_PATH = os.environ.get("AURA_LEDGER", _DEFAULT_LEDGER)
 # A shared PostgreSQL ledger, so every serverless instance writes to one chain and the dashboard and desk see every
-# call. Vercel's Neon integration sets DATABASE_URL; HAANJI_DATABASE_URL wins when both are set.
-DATABASE_URL = next((os.environ[k] for k in ("HAANJI_DATABASE_URL", "DATABASE_URL", "POSTGRES_URL")
+# call. Vercel's Neon integration sets DATABASE_URL; AURA_DATABASE_URL wins when both are set.
+DATABASE_URL = next((os.environ[k] for k in ("AURA_DATABASE_URL", "DATABASE_URL", "POSTGRES_URL")
                      if os.environ.get(k, "").startswith(("postgres://", "postgresql://"))), None)
 
-app = FastAPI(title="HaanJi", version="0.1.0",
+app = FastAPI(title="AUra", version="0.1.0",
               description="Multilingual inbound voice agent. Core banking is SIMULATED.")
 
 
@@ -74,8 +77,10 @@ async def _one_ledger_write_per_request(request: Request, call_next):
 load_env()
 calls: dict[str, CallEngine] = {}
 voice = SarvamVoice()
+turn_voice = build_voice()
 piper = PiperVoice()
 ambient_mixer = AmbientMixer()
+exotel = ExotelClient()
 call_langs: dict[str, str] = {}  # call_id -> caller language once the speech model has heard it
 _lock = threading.Lock()
 call_seen: dict[str, float] = {}                # call_id -> last time anything touched it
@@ -90,10 +95,10 @@ _turn_model_cache: list = []
 
 
 def _turn_model():
-    """The optional Smart Turn model (HAANJI_SMART_TURN=1), loaded once. A model that cannot load means no model, never a failed call."""
+    """The optional Smart Turn model (AURA_SMART_TURN=1), loaded once. A model that cannot load means no model, never a failed call."""
     if not _turn_model_cache:
         try:
-            from haanji.voice.turns import load_smart_turn
+            from aura.voice.turns import load_smart_turn
             _turn_model_cache.append(load_smart_turn())
         except Exception as err:  # noqa: BLE001 - missing package, bad checksum, no network
             print(f"[smart-turn] not loaded: {err}")
@@ -156,6 +161,7 @@ async def _start_eviction():
 class StartCall(BaseModel):
     customer_index: int | None = Field(None, description="demo: which synthetic customer is calling")
     caller_mobile: str | None = None
+    lang: str | None = Field(None, description="language the caller picked (hinglish, en, hi, mr, gu, ta, ...)")
 
 
 class Say(BaseModel):
@@ -167,7 +173,7 @@ class Keypad(BaseModel):
 
 
 def _reply(e: CallEngine, r: Reply) -> dict:
-    from haanji.dialogue.memory import summarize_call
+    from aura.dialogue.memory import summarize_call
     cid = e.s.call_id
     mem = summarize_call(e.history, tier=int(e.s.tier), lang=e.lang, awaiting=e.awaiting, outcome=e.outcome)
     return {**asdict(r), "call_id": cid, "tier": int(e.s.tier), "awaiting": e.awaiting,
@@ -238,7 +244,10 @@ def demo_customers(limit: int = 12):
         out.append({"index": i, "first_name": c["name"].split()[0], "mobile_masked": c["mobile"][:2] + "XXXXXX" + c["mobile"][-2:],
                     "accounts": len(c["savings_accounts"]), "has_fd": bool(c["fd"]), "has_loan": bool(c["loan"]),
                     "has_credit_card": bool(c["credit_card"]), "debit_card_last4_hint": (c["debit_card"] or {}).get("last4")
-                    or c["savings_accounts"][0]["account_number"][-4:]})
+                    or c["savings_accounts"][0]["account_number"][-4:],
+                    "refs": [f"{a['account_type'].title()} account ··{a['account_number'][-4:]}" for a in c["savings_accounts"]]
+                    + ([f"Debit card ··{c['debit_card']['last4']}"] if c["debit_card"] else [])
+                    + ([f"Credit card ··{c['credit_card']['last4']}"] if c["credit_card"] else [])})
     return out
 
 
@@ -250,34 +259,36 @@ def start_call(body: StartCall):
     with _lock:
         e = rt.new_call(mobile)
         calls[e.s.call_id] = e
-    return _reply(e, e.greet())
+    if body.lang and body.lang not in ("en", "hinglish"):
+        call_langs[e.s.call_id] = body.lang
+    return _reply(e, e.greet(body.lang))
 
 
 @app.post("/api/calls/{call_id}/say")
-def say(call_id: str, body: Say, x_haanji_state: str | None = Header(None)):
-    e = _call(call_id, x_haanji_state)
+def say(call_id: str, body: Say, x_aura_state: str | None = Header(None)):
+    e = _call(call_id, x_aura_state)
     with call_lock(call_id):
         return _reply(e, e.handle(body.text))
 
 
 @app.post("/api/calls/{call_id}/keypad")
-def keypad(call_id: str, body: Keypad, x_haanji_state: str | None = Header(None)):
-    e = _call(call_id, x_haanji_state)
+def keypad(call_id: str, body: Keypad, x_aura_state: str | None = Header(None)):
+    e = _call(call_id, x_aura_state)
     with call_lock(call_id):
         return _reply(e, e.keypad(body.digits))
 
 
 @app.get("/api/calls/{call_id}/sms")
-def sms(call_id: str, x_haanji_state: str | None = Header(None)):
+def sms(call_id: str, x_aura_state: str | None = Header(None)):
     """SIMULATED SMS inbox of the caller's phone (stands in for the bank's OTP delivery)."""
-    _call(call_id, x_haanji_state)
+    _call(call_id, x_aura_state)
     code = rt.sms_outbox.get(call_id)
     return {"messages": [f"SIMULATED SMS: {code} is your one-time code for this call. Never share it."] if code else []}
 
 
 @app.post("/api/calls/{call_id}/hangup")
-def hangup(call_id: str, x_haanji_state: str | None = Header(None)):
-    e = _call(call_id, x_haanji_state)
+def hangup(call_id: str, x_aura_state: str | None = Header(None)):
+    e = _call(call_id, x_aura_state)
     with call_lock(call_id):
         e.hangup()
     return {"ended": True, "outcome": e.outcome}
@@ -285,25 +296,28 @@ def hangup(call_id: str, x_haanji_state: str | None = Header(None)):
 
 @app.get("/api/voice/status")
 def voice_status():
+    streaming = voice.enabled and not os.environ.get("VERCEL") and isinstance(turn_voice.primary, SarvamVoice)
     return {
-        "server_voice": voice.enabled or piper.enabled,
+        "server_voice": turn_voice.enabled or piper.enabled,
+        "provider": turn_voice.primary.__class__.__name__.replace("Voice", "") if turn_voice.enabled else ("Piper" if piper.enabled else "Browser"),
+        "elevenlabs_enabled": any(v.name == "elevenlabs" and v.enabled for v in (turn_voice.primary, turn_voice.fallback) if v),
         "piper_tts": piper.enabled,
-        "streaming": voice.enabled and not os.environ.get("VERCEL"),
+        "streaming": streaming,
         "gemini_live": bool(os.environ.get("GEMINI_API_KEY")),
-        "stt_model": voice.stt_model,
-        "tts_model": voice.tts_model if voice.enabled else ("piper-onnx" if piper.enabled else "browser"),
-        "speaker": voice.speaker,
+        "stt_model": turn_voice.stt_model,
+        "tts_model": turn_voice.tts_model if turn_voice.enabled else ("piper-onnx" if piper.enabled else "browser"),
+        "speaker": turn_voice.speaker,
         "ambient_presets": ["none", "office", "call_center"],
         "fallback": "browser Web Speech API",
     }
 
 
 @app.post("/api/calls/{call_id}/speak")
-def speak_turn(request: Request, call_id: str, audio: UploadFile = File(...),
-               x_haanji_state: str | None = Header(None)):
-    """One voice turn: caller audio -> Sarvam STT -> engine -> Sarvam TTS. Timings go to the ledger."""
-    e = _call(call_id, x_haanji_state)
-    if not voice.enabled:
+def speak_turn(request: Request, call_id: str, audio: UploadFile = File(...), overlap: bool = Form(False),
+               x_aura_state: str | None = Header(None)):
+    """One voice turn: caller audio -> Sarvam/ElevenLabs STT -> self-echo guard -> engine -> TTS."""
+    e = _call(call_id, x_aura_state)
+    if not turn_voice.enabled:
         raise HTTPException(503, "server voice not configured")
     _limit(request)
     data = audio.file.read()
@@ -311,13 +325,16 @@ def speak_turn(request: Request, call_id: str, audio: UploadFile = File(...),
         raise HTTPException(413, "audio turn too long")
     name, ctype = audio.filename or "turn.wav", audio.content_type or "audio/wav"
     try:
-        stt, lang, lang_hint = hear(voice, data, name, ctype, call_langs.get(call_id))
+        stt, lang, lang_hint = hear(turn_voice, data, name, ctype, call_langs.get(call_id))
     except SarvamError as err:
         raise HTTPException(502, str(err)) from err
-    if lang and lang not in ("en", "hi"):
-        call_langs[call_id] = lang  # later turns go straight to the right mode
     if not stt.transcript.strip():
         return {"heard": "", "empty": True}
+    last_reply = next((msg for role, msg in reversed(e.history) if role != "caller"), None)
+    if overlap and is_self_echo(stt.transcript, last_reply):
+        return {"heard": "", "empty": True, "echo": True}
+    if lang and lang not in ("en", "hi"):
+        call_langs[call_id] = lang
     t0 = time.perf_counter()
     with call_lock(call_id):
         r = e.handle(stt.transcript, lang_hint=lang_hint)
@@ -325,13 +342,21 @@ def speak_turn(request: Request, call_id: str, audio: UploadFile = File(...),
     out = _reply(e, r)
     first, rest = first_and_rest(r.speak)
     try:
-        # speak the first sentence as soon as it's ready; the browser fetches the rest meanwhile
-        tts = voice.synthesize(first, r.lang)
+        tts = turn_voice.synthesize(first, r.lang)
         out.update(audio_b64=tts.audio_b64, audio_codec=tts.codec, speak_rest=rest)
         tts_ms = tts.ms
     except SarvamError:
-        out.update(audio_b64=None)
-        tts_ms = None
+        if piper.enabled:
+            try:
+                p = piper.synthesize(first, r.lang)
+                out.update(audio_b64=p.audio_b64, audio_codec=p.codec, speak_rest=rest)
+                tts_ms = p.ms
+            except Exception:
+                out.update(audio_b64=None)
+                tts_ms = None
+        else:
+            out.update(audio_b64=None)
+            tts_ms = None
     out["heard"] = stt.transcript
     out["timings_ms"] = {"stt": round(stt.ms), "engine": round(engine_ms, 1), "tts": round(tts_ms) if tts_ms else None}
     rt.ledger.append("latency", {"call_id": call_id, **out["timings_ms"], "stt_lang": stt.language_code})
@@ -345,7 +370,7 @@ async def stream_call(ws: WebSocket, call_id: str):
     (heard, reply, audio, stop, ended). Needs a long-lived server, not a serverless function."""
     import asyncio
 
-    from haanji.voice.stream import VAD_WEB, SarvamRealtimeStt, StreamSession, SttSupervisor, watch_caller
+    from aura.voice.stream import VAD_WEB, SarvamRealtimeStt, StreamSession, SttSupervisor, watch_caller
     await ws.accept()
     ip = _ws_ip(ws)
     if not ws_admit(ip):
@@ -360,7 +385,7 @@ async def stream_call(ws: WebSocket, call_id: str):
 async def _stream(ws: WebSocket, call_id: str):
     import asyncio
 
-    from haanji.voice.stream import VAD_WEB, SarvamRealtimeStt, StreamSession, SttSupervisor, watch_caller
+    from aura.voice.stream import VAD_WEB, SarvamRealtimeStt, StreamSession, SttSupervisor, watch_caller
     e = calls.get(call_id)
     if not e or not voice.enabled:
         await ws.close(code=4404 if not e else 4503)
@@ -377,7 +402,7 @@ async def _stream(ws: WebSocket, call_id: str):
         return
     call_seen[call_id] = time.time()
     holder: dict = {}
-    speech = for_call(voice)                    # the text-to-speech socket when HAANJI_TTS=ws, else the plain requests
+    speech = for_call(voice)                    # the text-to-speech socket when AURA_TTS=ws, else the plain requests
     session = StreamSession(e, speech, ws.send_json, rt.ledger, lock=call_lock(call_id), turn_model=_turn_model(),
                             on_language=lambda lang: asyncio.create_task(holder["ear"].reconfigure(lang)))
     # reopened if Sarvam closes it; the caller's language so far is used each time
@@ -428,7 +453,7 @@ async def twilio_voice(request: Request):
     """Twilio webhook for an inbound call: answer with TwiML that streams the audio to us."""
     from fastapi.responses import Response
 
-    from haanji.voice.telephony import twiml, valid_signature
+    from aura.voice.telephony import twiml, valid_signature
     form = {k: str(v) for k, v in (await request.form()).items()}
     token = os.environ.get("TWILIO_AUTH_TOKEN", "")
     if token:
@@ -437,9 +462,9 @@ async def twilio_voice(request: Request):
         if not valid_signature(token, url, form, request.headers.get("x-twilio-signature", "")):
             raise HTTPException(403, "bad signature")
     host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
-    from haanji.voice.telephony import caller_number, mobile_from_e164, stream_token
+    from aura.voice.telephony import caller_number, mobile_from_e164, stream_token
     caller = reach = caller_number(form)
-    demo = os.environ.get("HAANJI_PHONE_DEMO_CUSTOMER", "")
+    demo = os.environ.get("AURA_PHONE_DEMO_CUSTOMER", "")
     if demo.isdigit() and rt.bank.cif_for_mobile(mobile_from_e164(caller) or "") is None:
         # Demo only: a real phone that is not in the simulated bank plays the chosen demo customer. The caller must
         # still pass verification with that customer's digits and the keypad code; the gate is unchanged.
@@ -466,7 +491,7 @@ async def twilio_whisper(wid: str, request: Request):
     """Twilio fetches this when the care number answers a transfer: the agent hears who is calling and why."""
     from fastapi.responses import Response
 
-    from haanji.voice.telephony import valid_signature, whisper_twiml
+    from aura.voice.telephony import valid_signature, whisper_twiml
     token = os.environ.get("TWILIO_AUTH_TOKEN", "")
     if token:
         form = {k: str(v) for k, v in (await request.form()).items()}
@@ -486,11 +511,11 @@ def _twilio_settings() -> tuple[str, str, str] | None:
 
 
 def _phone_sms_sender():
-    """Texts one-time codes through Twilio when it is configured (HAANJI_PHONE_SMS=0 keeps them simulated)."""
+    """Texts one-time codes through Twilio when it is configured (AURA_PHONE_SMS=0 keeps them simulated)."""
     cfg = _twilio_settings()
-    if not cfg or os.environ.get("HAANJI_PHONE_SMS", "1") == "0":
+    if not cfg or os.environ.get("AURA_PHONE_SMS", "1") == "0":
         return None
-    from haanji.voice.telephony import send_sms
+    from aura.voice.telephony import send_sms
     return lambda to, body: send_sms(*cfg, to, body)
 
 
@@ -498,8 +523,8 @@ def _phone_sms_sender():
 async def twilio_stream(ws: WebSocket):
     import asyncio
 
-    from haanji.voice.stream import VAD_PHONE, SarvamRealtimeStt, StreamSession, SttSupervisor, watch_caller
-    from haanji.voice.telephony import STT_FORMAT, TTS_FORMAT, TwilioBridge, mobile_from_e164
+    from aura.voice.stream import VAD_PHONE, SarvamRealtimeStt, StreamSession, SttSupervisor, watch_caller
+    from aura.voice.telephony import STT_FORMAT, TTS_FORMAT, TwilioBridge, mobile_from_e164
     await ws.accept()
     ip = _ws_ip(ws)
     if not ws_admit(ip):
@@ -514,8 +539,8 @@ async def twilio_stream(ws: WebSocket):
 async def _twilio(ws: WebSocket):
     import asyncio
 
-    from haanji.voice.stream import VAD_PHONE, SarvamRealtimeStt, StreamSession, SttSupervisor, watch_caller
-    from haanji.voice.telephony import (STT_FORMAT, TTS_FORMAT, TwilioBridge, mobile_from_e164, mulaw8k_to_pcm16k,
+    from aura.voice.stream import VAD_PHONE, SarvamRealtimeStt, StreamSession, SttSupervisor, watch_caller
+    from aura.voice.telephony import (STT_FORMAT, TTS_FORMAT, TwilioBridge, mobile_from_e164, mulaw8k_to_pcm16k,
                                         valid_stream_token)
     if not voice.enabled:
         await ws.close(code=4503)
@@ -527,16 +552,16 @@ async def _twilio(ws: WebSocket):
     call_sid = {"v": ""}
 
     async def to_care(summary: str):
-        """Ring the customer-care number (HAANJI_CARE_NUMBER) and put the caller through, with a whisper first."""
-        from haanji.voice.telephony import transfer_call
-        cfg, care = _twilio_settings(), os.environ.get("HAANJI_CARE_NUMBER", "")
+        """Ring the customer-care number (AURA_CARE_NUMBER) and put the caller through, with a whisper first."""
+        from aura.voice.telephony import transfer_call
+        cfg, care = _twilio_settings(), os.environ.get("AURA_CARE_NUMBER", "")
         host = ws.headers.get("x-forwarded-host") or ws.headers.get("host", "")
         wid = add_whisper(summary or "a caller asked for help")
         await asyncio.to_thread(transfer_call, cfg[0], cfg[1], call_sid["v"], care=care, caller_id=cfg[2],
                                 whisper_url=f"https://{host}/telephony/twilio/whisper/{wid}")
         if e:
             rt.ledger.append("transfer_dialed", {"call_id": e.s.call_id})
-    live_transfer = bool(_twilio_settings() and os.environ.get("HAANJI_CARE_NUMBER"))
+    live_transfer = bool(_twilio_settings() and os.environ.get("AURA_CARE_NUMBER"))
     bridge = TwilioBridge(ws.send_json, hangup, transfer=to_care if live_transfer else None)
     e = None
     try:
@@ -601,10 +626,10 @@ async def _twilio(ws: WebSocket):
 
 
 @app.get("/api/calls/{call_id}/filler")
-def filler(call_id: str, x_haanji_state: str | None = Header(None)):
+def filler(call_id: str, x_aura_state: str | None = Header(None)):
     """Short acknowledgement in the caller's current language, played if a lookup takes a moment."""
-    from haanji.dialogue.templates import say
-    e = _call(call_id, x_haanji_state)
+    from aura.dialogue.templates import say
+    e = _call(call_id, x_aura_state)
     return {"text": say("filler", e.lang), "lang": e.lang}
 
 
@@ -614,9 +639,9 @@ class Metric(BaseModel):
 
 
 @app.post("/api/calls/{call_id}/metrics")
-def metric(call_id: str, m: Metric, x_haanji_state: str | None = Header(None)):
+def metric(call_id: str, m: Metric, x_aura_state: str | None = Header(None)):
     """Client-side voice timings (e.g. how fast playback stopped when the caller interrupted)."""
-    _call(call_id, x_haanji_state)
+    _call(call_id, x_aura_state)
     rt.ledger.append("voice_metric", {"call_id": call_id, "name": m.name, "value": round(m.value, 1)})
     return {"ok": True}
 
@@ -735,6 +760,45 @@ def kb_search(body: KbQuery):
     }
 
 
+class ExotelTransferRequest(BaseModel):
+    call_id: str
+    from_number: str = "9800000000"
+    to_agent: str = "180012001200"
+    department: str = "FRAUD"
+
+
+@app.post("/telephony/exotel/transfer")
+def exotel_transfer(request: Request, body: ExotelTransferRequest):
+    """Warm-transfer a call to an AU Bank specialist queue via Exotel (or SIMULATED_EXOTEL)."""
+    _admin(request)
+    res = exotel.connect_call(body.from_number, body.to_agent, body.call_id, body.department)
+    rt.ledger.append("exotel_transfer", {"call_id": body.call_id, "mode": res.mode, "dept": res.target_queue})
+    return {
+        "ok": res.ok,
+        "mode": res.mode,
+        "call_sid": res.call_sid,
+        "target_queue": res.target_queue,
+        "detail": res.detail,
+    }
+
+
+@app.get("/api/ledger/worm-export")
+def ledger_worm_export(request: Request):
+    """Export the SHA-256 hash-chained audit ledger with a WORM integrity digest."""
+    import hashlib
+    _admin(request)
+    events = rt.ledger.events()
+    chain_ok, head_hash = rt.ledger.verify()
+    raw = json.dumps(events, sort_keys=True, default=str).encode("utf-8")
+    return {
+        "chain_ok": chain_ok,
+        "head_hash": head_hash,
+        "worm_sha256": hashlib.sha256(raw).hexdigest(),
+        "total_events": len(events),
+        "events": events,
+    }
+
+
 @app.websocket("/api/voice/gemini-live")
 async def gemini_live_ws(websocket: WebSocket):
     """Full-duplex Gemini Multimodal Live audio relay (16 kHz PCM in -> 24 kHz PCM out)."""
@@ -822,7 +886,7 @@ async def gemini_live_ws(websocket: WebSocket):
 @app.get("/api/analytics")
 def analytics(request: Request):
     """Containment, transfers, unresolved needs, friction, languages, security and latency."""
-    from haanji.ledger.analytics import compute
+    from aura.ledger.analytics import compute
     _admin(request)
     out = compute(rt.ledger.events())
     out["ledger_chain_ok"] = rt.ledger.verify()[0]
@@ -837,7 +901,7 @@ class DeskAction(BaseModel):
 @app.get("/api/desk/queue")
 def desk_queue(request: Request):
     """Transferred calls with the context packet, most urgent first. Staff only."""
-    from haanji import desk
+    import aura.desk as desk
     _admin(request)
     items = desk.queue(rt.ledger.events())
     return {"stats": desk.stats(items), "items": items}
@@ -845,7 +909,7 @@ def desk_queue(request: Request):
 
 @app.post("/api/desk/{call_id}/{action}")
 def desk_act(request: Request, call_id: str, action: str, body: DeskAction):
-    from haanji import desk
+    import aura.desk as desk
     _admin(request)
     try:
         return desk.record(rt.ledger, desk.queue(rt.ledger.events()), call_id, action, body.agent, body.note)
@@ -877,13 +941,13 @@ def dashboard(request: Request):
 
 
 @app.get("/api/calls/{call_id}/ledger")
-def ledger(call_id: str, x_haanji_state: str | None = Header(None)):
+def ledger(call_id: str, x_aura_state: str | None = Header(None)):
     """A call's own audit trail. Readable only by someone holding that call's encrypted state,
     so knowing (or guessing) a call id is not enough."""
-    if not x_haanji_state:
+    if not x_aura_state:
         raise HTTPException(401, "call state required")
     try:
-        load_state(rt, x_haanji_state, call_id)
+        load_state(rt, x_aura_state, call_id)
     except StateError as err:
         raise HTTPException(403, str(err)) from err
     return {"events": rt.ledger.events(call_id), "chain_ok": rt.ledger.verify()[0],
@@ -891,8 +955,8 @@ def ledger(call_id: str, x_haanji_state: str | None = Header(None)):
 
 
 def _admin(request: Request) -> None:
-    """Analytics show aggregated, redacted data. Set HAANJI_ADMIN_TOKEN to restrict them to staff."""
-    want = os.environ.get("HAANJI_ADMIN_TOKEN")
+    """Analytics show aggregated, redacted data. Set AURA_ADMIN_TOKEN to restrict them to staff."""
+    want = os.environ.get("AURA_ADMIN_TOKEN")
     if want:
         got = request.headers.get("x-admin-token") or request.query_params.get("token") or ""
         if not hmac.compare_digest(got, want):
