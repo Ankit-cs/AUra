@@ -24,12 +24,12 @@ import httpx
 
 
 BASE = "https://api.sarvam.ai"
-from haanji.lang.registry import sarvam_code
-from haanji.voice.normalize import speakable
+from aura.lang.registry import sarvam_code
+from aura.voice.normalize import speakable
 
 DICT_MODELS = {"bulbul:v3", "bulbul:v4-flash"}    # the models Sarvam supports pronunciation dictionaries on
 # Bulbul v4 voices are per language and style. One female voice family where it exists, so
-# HaanJi sounds like the same assistant when the caller switches language. Stock voices only.
+# AUra sounds like the same assistant when the caller switches language. Stock voices only.
 def _load_voices() -> tuple[dict, dict]:
     """Speaker, pace and pitch per language, from data/lang/voices.yaml (data, not code)."""
     import yaml
@@ -47,7 +47,7 @@ def voice_settings(lang: str) -> dict:
     """pace and pitch for a language (its own value, else the default)."""
     v = VOICES.get(lang, VOICES["hi"])
     return {"pace": v.get("pace", VOICE_DEFAULT.get("pace", 1.0)), "pitch": v.get("pitch", VOICE_DEFAULT.get("pitch", 0.0))}
-KEYTERMS = ["AU Bank", "HaanJi", "FD", "EMI", "debit card", "credit card", "RuPay", "Royale", "Vikaas",
+KEYTERMS = ["AU Bank", "AUra", "FD", "EMI", "debit card", "credit card", "RuPay", "Royale", "Vikaas",
             "BSBDA", "Platinum", "OTP", "ATM", "POS", "online"]
 
 
@@ -76,7 +76,7 @@ class SarvamVoice:
         self.stt_mode = os.environ.get("SARVAM_STT_MODE", "translit")
         self.tts_model = os.environ.get("SARVAM_TTS_MODEL", "bulbul:v4-flash")
         self.speaker_override = os.environ.get("SARVAM_TTS_SPEAKER", "")
-        # a pronunciation dictionary (made with `haanji voice-dict`); only some models support one
+        # a pronunciation dictionary (made with `aura voice-dict`); only some models support one
         self.dict_id = (os.environ.get("SARVAM_TTS_DICT_ID", "").strip()
                         if self.tts_model in DICT_MODELS else "")
         self._client = client or httpx.Client(base_url=BASE, timeout=httpx.Timeout(15.0, connect=5.0))
@@ -157,7 +157,7 @@ def hear(voice: SarvamVoice, audio: bytes, filename: str, content_type: str,
     Gujarati, translation to English for the rest). `lang_hint` is set when the transcript is
     a translation, so replies and logs still use the caller's own language.
     """
-    from haanji.lang.registry import NATIVE_UNDERSTANDING, from_sarvam, stt_plan
+    from aura.lang.registry import NATIVE_UNDERSTANDING, from_sarvam, stt_plan
     mode, code = stt_plan(known_lang)
     stt = voice.transcribe(audio, filename, content_type, mode=mode, language_code=code)
     lang = known_lang or from_sarvam(stt.language_code)

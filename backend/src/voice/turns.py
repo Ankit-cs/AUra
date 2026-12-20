@@ -1,7 +1,7 @@
 """Is a partial transcript a real interruption?
 
-While HaanJi speaks, the speech model reports what it hears. Three things it hears must not cut HaanJi off:
-the caller's "haan", "hmm" and "ji" (they mean "go on"), noise, and HaanJi's own voice coming back through
+While AUra speaks, the speech model reports what it hears. Three things it hears must not cut AUra off:
+the caller's "haan", "hmm" and "ji" (they mean "go on"), noise, and AUra's own voice coming back through
 the caller's speaker. Words like "nahi" and "ruko" always do. The word lists are data
 (`data/lang/backchannels.yaml`), not code. Nothing here decides what the bank may say or do.
 """
@@ -16,8 +16,8 @@ from pathlib import Path
 import yaml
 
 RULES = Path(__file__).resolve().parents[3] / "data" / "lang" / "backchannels.yaml"
-ECHO_RATIO = 0.7        # a partial this similar to what HaanJi is saying is its own voice
-ECHO_MIN_WORDS = 3      # shorter partials can't be told from the caller repeating a word HaanJi said
+ECHO_RATIO = 0.7        # a partial this similar to what AUra is saying is its own voice
+ECHO_MIN_WORDS = 3      # shorter partials can't be told from the caller repeating a word AUra said
 _TRIM = string.punctuation.replace("-", "") + "।॥…“”‘’"
 
 
@@ -45,7 +45,7 @@ def _rules() -> tuple[frozenset[str], frozenset[str]]:
 
 
 def is_echo(partial_words: list[str], spoken: str) -> bool:
-    """True when the partial is (nearly) a stretch of the sentences HaanJi is speaking."""
+    """True when the partial is (nearly) a stretch of the sentences AUra is speaking."""
     n = len(partial_words)
     if n < ECHO_MIN_WORDS:
         return False
@@ -61,7 +61,7 @@ def is_echo(partial_words: list[str], spoken: str) -> bool:
 def classify(partial: str, spoken: str = "", min_words: int = 1) -> str:
     """"interrupt", "backchannel" (a listening sound or too few words), "echo" or "noise".
 
-    `spoken` is what HaanJi is saying now. `min_words` is how many real words an interruption needs:
+    `spoken` is what AUra is saying now. `min_words` is how many real words an interruption needs:
     1 in the browser, 2 on a noisy phone line. Negative words always interrupt."""
     words = _words(partial)
     if sum(len(w) for w in words) < 2:
@@ -120,16 +120,16 @@ class TurnModel:
 
 
 def load_smart_turn() -> "TurnModel | None":
-    """HAANJI_SMART_TURN=1 turns it on. The ONNX model is not in the repo: HAANJI_SMART_TURN_URL and
-    HAANJI_SMART_TURN_SHA256 name it, it is downloaded once and refused unless the checksum matches. Needs onnxruntime."""
+    """AURA_SMART_TURN=1 turns it on. The ONNX model is not in the repo: AURA_SMART_TURN_URL and
+    AURA_SMART_TURN_SHA256 name it, it is downloaded once and refused unless the checksum matches. Needs onnxruntime."""
     import hashlib
     import os
-    if os.environ.get("HAANJI_SMART_TURN") != "1":
+    if os.environ.get("AURA_SMART_TURN") != "1":
         return None
-    url, want = os.environ.get("HAANJI_SMART_TURN_URL", ""), os.environ.get("HAANJI_SMART_TURN_SHA256", "")
+    url, want = os.environ.get("AURA_SMART_TURN_URL", ""), os.environ.get("AURA_SMART_TURN_SHA256", "")
     if not url or not want:
-        raise RuntimeError("HAANJI_SMART_TURN=1 needs HAANJI_SMART_TURN_URL and HAANJI_SMART_TURN_SHA256")
-    path = Path(os.environ.get("HAANJI_CACHE", "/tmp")) / "smart_turn.onnx"
+        raise RuntimeError("AURA_SMART_TURN=1 needs AURA_SMART_TURN_URL and AURA_SMART_TURN_SHA256")
+    path = Path(os.environ.get("AURA_CACHE", "/tmp")) / "smart_turn.onnx"
     if not path.exists():
         import httpx
         path.write_bytes(httpx.get(url, timeout=30, follow_redirects=True).content)

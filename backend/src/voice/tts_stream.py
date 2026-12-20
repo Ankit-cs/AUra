@@ -6,7 +6,7 @@ whole call pays the connection once, and Sarvam sends audio in pieces as soon as
 (the pieces joined) and records how long the first piece took. Any socket problem is answered by the ordinary REST call for
 that sentence, so a call never breaks because of it.
 
-On by default (HAANJI_TTS=ws); HAANJI_TTS=rest turns it off. Measured gain: docs/ops.md.
+On by default (AURA_TTS=ws); AURA_TTS=rest turns it off. Measured gain: docs/ops.md.
 """
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ import os
 import threading
 import time
 
-from haanji.voice.normalize import speakable
-from haanji.lang.registry import sarvam_code
-from haanji.voice.sarvam import SarvamError, SarvamVoice, TtsResult, voice_settings
+from aura.voice.normalize import speakable
+from aura.lang.registry import sarvam_code
+from aura.voice.sarvam import SarvamError, SarvamVoice, TtsResult, voice_settings
 
 TTS_WS_URL = "wss://api.sarvam.ai/text-to-speech/ws"
 IDLE_CLOSE_S = 50.0           # Sarvam closes an idle socket after 60 s; ours is closed first and reopened on demand
@@ -118,7 +118,7 @@ class StreamingTts:
 
 
 def for_call(voice):
-    """The voice a streaming call should use: the socket unless HAANJI_TTS=rest (or no key is set), else the plain voice."""
-    if os.environ.get("HAANJI_TTS", "ws").lower() == "ws" and getattr(voice, "enabled", False):
+    """The voice a streaming call should use: the socket unless AURA_TTS=rest (or no key is set), else the plain voice."""
+    if os.environ.get("AURA_TTS", "ws").lower() == "ws" and getattr(voice, "enabled", False):
         return StreamingTts(voice)
     return voice

@@ -121,15 +121,15 @@ def transfer_call(account_sid: str, auth_token: str, call_sid: str, *, care: str
 def whisper_twiml(summary: str) -> str:
     """What the customer-care agent hears before the caller is put through."""
     return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
-            f"<Say language=\"en-IN\">{escape('HaanJi transfer. ' + summary + '. Connecting the caller now.')}</Say>"
+            f"<Say language=\"en-IN\">{escape('AUra transfer. ' + summary + '. Connecting the caller now.')}</Say>"
             "</Response>")
 
 
 def place_call(account_sid: str, auth_token: str, from_number: str, to_number: str, server: str,
                client=None, record: bool = False) -> str:
-    """Ask Twilio to ring `to_number` and connect it to HaanJi at `server` (a demo test call). Returns the call SID.
+    """Ask Twilio to ring `to_number` and connect it to AUra at `server` (a demo test call). Returns the call SID.
 
-    The person who answers talks to HaanJi exactly as an inbound caller would; the voice webhook identifies them by
+    The person who answers talks to AUra exactly as an inbound caller would; the voice webhook identifies them by
     the number called."""
     import httpx
     if not server.startswith("https://"):
@@ -137,7 +137,7 @@ def place_call(account_sid: str, auth_token: str, from_number: str, to_number: s
     url = f"https://api.twilio.com/2010-04-01/Accounts/{account_sid}/Calls.json"
     data = {"To": to_number, "From": from_number, "Url": server.rstrip("/") + "/telephony/twilio/voice",
             "Method": "POST"}
-    if record:   # both sides on separate channels; HaanJi's greeting already says the call is recorded
+    if record:   # both sides on separate channels; AUra's greeting already says the call is recorded
         data.update(Record="true", RecordingChannels="dual")
     own = client is None
     client = client or httpx.Client(timeout=20)

@@ -22,16 +22,16 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict
 from typing import Any
 
-from haanji import turn_trace
-from haanji.dialogue.templates import say as template
-from haanji.lang.registry import stt_plan
-from haanji.voice.chunking import sentences
-from haanji.voice.sarvam import KEYTERMS, SarvamError
-from haanji.voice.turns import classify
+import aura.turn_trace as turn_trace
+from aura.dialogue.templates import say as template
+from aura.lang.registry import stt_plan
+from aura.voice.chunking import sentences
+from aura.voice.sarvam import KEYTERMS, SarvamError
+from aura.voice.turns import classify
 
 STT_URL = "wss://api.sarvam.ai/speech-to-text-realtime/ws"
 FILLER_AFTER_S = 0.8        # say "one second" if a turn takes longer than this to answer
-RESUME_AFTER_S = 1.4        # HaanJi was cut off but no words followed for this long: it was not a real interruption
+RESUME_AFTER_S = 1.4        # AUra was cut off but no words followed for this long: it was not a real interruption
 # What the speech model is asked to treat as speech, per channel (Sarvam's production guide, noisy phone line stricter).
 # The browser waits 500 ms before ending a turn, not the guide's 300 ms, until semantic end-of-turn (#63) lands.
 VAD_WEB = {"silence_ms": 500, "min_speech_ms": 80, "threshold": 0.5}
@@ -149,7 +149,7 @@ class StreamSession:
         self.resume_after = resume_after
         self._parts_left: list[str] = []       # sentences of the current reply not yet sent
         self._mark_text: dict[int, str] = {}   # sentence mark -> its text (to say it again after a false alarm)
-        self._spoken: list[str] = []           # the last few sentences said, to recognise HaanJi's own echo
+        self._spoken: list[str] = []           # the last few sentences said, to recognise AUra's own echo
         self._cut: tuple[list[str], str] | None = None
         self._resume_task: asyncio.Task | None = None
         self._last_partial = 0.0
@@ -169,7 +169,7 @@ class StreamSession:
         self._held: tuple[str, str | None] | None = None
         self._hold_task: asyncio.Task | None = None
 
-    # ------------------------------------------------------------------ is HaanJi speaking?
+    # ------------------------------------------------------------------ is AUra speaking?
     @property
     def speaking(self) -> bool:
         """True while sentences are being sent, and until the audio has actually played.
@@ -204,8 +204,8 @@ class StreamSession:
 
     # ------------------------------------------------------------------ events from the speech model
     async def on_partial(self, text: str) -> None:
-        """Caller is talking. If HaanJi is mid-sentence and it is a real interruption, stop at once.
-        "haan" and "hmm" (the caller is listening), noise and HaanJi's own voice coming back do not stop it."""
+        """Caller is talking. If AUra is mid-sentence and it is a real interruption, stop at once.
+        "haan" and "hmm" (the caller is listening), noise and AUra's own voice coming back do not stop it."""
         if text.strip():
             self.activity += 1
             self._last_partial = self._stt_partial = time.monotonic()
@@ -229,7 +229,7 @@ class StreamSession:
         self._marks.clear()
         self._mark_text.clear()
         self._play_end = t0
-        if unheard:       # if no words follow, it was a false alarm and HaanJi carries on
+        if unheard:       # if no words follow, it was a false alarm and AUra carries on
             self._cut = (unheard, self._reply_lang)
             if self._resume_task and not self._resume_task.done():
                 self._resume_task.cancel()
@@ -270,7 +270,7 @@ class StreamSession:
     def _hold_for(self, text: str) -> float:
         if not self.hold:
             return 0.0
-        from haanji.voice.turns import HOLD_DIGITS_S, HOLD_S, is_unfinished
+        from aura.voice.turns import HOLD_DIGITS_S, HOLD_S, is_unfinished
         digits = getattr(self.e, "awaiting", None) in ("auth", "otp")
         wait = HOLD_DIGITS_S if digits else HOLD_S
         if is_unfinished(text, awaiting_digits=digits):
@@ -294,7 +294,7 @@ class StreamSession:
         self.activity += 1
         self._ignored = False
         self._no_resume()
-        from haanji.lang.registry import NATIVE_UNDERSTANDING, from_sarvam
+        from aura.lang.registry import NATIVE_UNDERSTANDING, from_sarvam
         guess = from_sarvam(language_code)
         if guess and guess not in ("en", "hi", "hinglish") and not _non_latin(text):
             # Roman-script words ("Mera card kho gaya, block karo") with a regional guess: on a noisy phone line the
@@ -434,7 +434,7 @@ class StreamSession:
             self._resume_task.cancel()
 
     async def _resume_if_quiet(self) -> None:
-        """HaanJi stopped for a sound that was not followed by words. Once the caller has been quiet for
+        """AUra stopped for a sound that was not followed by words. Once the caller has been quiet for
         `resume_after` seconds, say the sentences that were cut again."""
         while time.monotonic() - self._last_partial < self.resume_after:
             await asyncio.sleep(min(0.05, self.resume_after / 4))
@@ -542,7 +542,7 @@ AWAY_POLL_S = 0.5
 
 async def watch_caller(session: StreamSession, after: float, *, sleep=asyncio.sleep) -> None:
     """Ask a silent caller if they are there, twice, then close with outcome caller_away.
-    The clock only runs while nobody is speaking: not while HaanJi talks (or its audio plays), a turn is
+    The clock only runs while nobody is speaking: not while AUra talks (or its audio plays), a turn is
     being worked on, or the caller is entering a code on the keypad."""
     quiet_since: float | None = None
     seen, asks = session.activity, 0

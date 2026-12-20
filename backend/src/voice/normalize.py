@@ -1,6 +1,6 @@
 """Text fixes for speech, applied only to what is sent to the voice, never to what is shown or logged.
 
-A pronunciation dictionary on Sarvam's side (SARVAM_TTS_DICT_ID, `haanji voice-dict`) is the proper fix.
+A pronunciation dictionary on Sarvam's side (SARVAM_TTS_DICT_ID, `aura voice-dict`) is the proper fix.
 Without one, the same words are spelled out here: "EMI" becomes "E M I" and "AU Bank" becomes "A U Bank",
 using the English block of data/lang/pronunciations.json, so the two never disagree.
 """
