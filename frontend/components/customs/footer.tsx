@@ -116,6 +116,7 @@ const SURFACES: { label: string; view: View }[] = [
 const TRUST_LINKS: { label: string; view: View }[] = [
   { label: "Six controls", view: "trust" },
   { label: "Requirement checklist", view: "trust" },
+  { label: "5-Call & Twilio Proof", view: "trust" },
   { label: "AUra-Bench", view: "trust" },
   { label: "PolicyGate tiers", view: "why" },
 ];

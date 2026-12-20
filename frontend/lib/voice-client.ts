@@ -142,8 +142,6 @@ export async function fetchVoiceStatus(): Promise<VoiceStatus> {
   return { server_voice: false, streaming: false, fallback: "browser Web Speech API" };
 }
 
-let _serverTtsUnavailable = false;
-
 export async function playServerTts(
   text: string,
   lang = "hinglish",
@@ -151,7 +149,6 @@ export async function playServerTts(
   ambient = "none"
 ): Promise<HTMLAudioElement | null> {
   try {
-    if (_serverTtsUnavailable) throw new Error("tts unavailable");
     const res = await fetch(
       `/api/backend/api/tts?lang=${encodeURIComponent(lang)}&ambient=${encodeURIComponent(ambient)}`,
       {
@@ -160,10 +157,6 @@ export async function playServerTts(
         body: JSON.stringify({ text }),
       }
     );
-    if (res.status === 503) {
-      _serverTtsUnavailable = true;
-      throw new Error("tts unavailable");
-    }
     if (!res.ok) throw new Error("tts unavailable");
     const data = (await res.json()) as { audio_b64?: string; audio_codec?: string };
     if (!data.audio_b64) throw new Error("empty audio");

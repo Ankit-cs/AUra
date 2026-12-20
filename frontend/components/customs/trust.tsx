@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { GhostButton, InkButton, Reveal, SectionLabel, Stamp } from "./bits";
+import { CallProofSection } from "./call-proof";
 import type { View } from "./shell";
 
 interface ReqItem {
@@ -331,13 +332,73 @@ export function TrustPage({ onEnter }: { onEnter: (view: View) => void }) {
           ))}
         </div>
 
-        <div className="rounded-[4px] border border-refused/35 bg-refused-ink p-5">
-          <div className="label-caps text-refused">limits we state openly</div>
-          <ul className="mt-3 space-y-1.5 text-[13px] text-inksoft">
-            <li>• Core banking is <span className="font-mono text-ink">SIMULATED_CBS</span> over 100 synthetic customers until private AU Bank data is mounted.</li>
-            <li>• Regional language packs across all 12 AU Bank languages benefit from final native-speaker review.</li>
-            <li>• Headphones give the cleanest barge-in; on laptop speakers the AnalyserNode + backend self-echo guard filters speaker bleed.</li>
-          </ul>
+        <CallProofSection />
+
+        <div className="doc overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper2/70 px-4 py-3 sm:px-5">
+            <div className="flex items-center gap-2.5">
+              <span className="h-2 w-2 rounded-full bg-held" aria-hidden="true" />
+              <span className="label-caps text-ink">Operating scope &amp; known boundaries</span>
+            </div>
+            <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-inksoft">
+              transparent by design · built-in mitigations
+            </span>
+          </div>
+          <div className="grid gap-px bg-line md:grid-cols-3">
+            {[
+              {
+                tag: "CORE BANKING",
+                badge: "SIMULATED_CBS",
+                kind: "held" as const,
+                title: "Synthetic bank sandbox",
+                scope:
+                  "Balances, FDs, loans, and card controls run against 100 synthetic AU Bank customers until private AU data is mounted.",
+                mitigation:
+                  "Swap AU's workbook via importer.py or connect live CBS REST APIs with zero changes to PolicyGate.",
+              },
+              {
+                tag: "MULTILINGUAL",
+                badge: "NATIVE QA NEXT",
+                kind: "ink" as const,
+                title: "12-language regional polish",
+                scope:
+                  "English, Hinglish, and Hindi are verified end to end; all 12 AU Bank languages are wired in UI, NLU, and translation.",
+                mitigation:
+                  "output_guard checks every number post-translation while native-speaker phrasing reviews complete.",
+              },
+              {
+                tag: "ACOUSTIC ECHO",
+                badge: "GUARD ACTIVE",
+                kind: "cleared" as const,
+                title: "Speaker bleed & mic barge-in",
+                scope:
+                  "Headphones provide the cleanest full-duplex interruptions; laptop speakers can bleed TTS audio back into the mic.",
+                mitigation:
+                  "Frontend AnalyserNode playback gate (ECHO_TAIL_MS = 450) + backend is_self_echo() drop self-playback.",
+              },
+            ].map((b) => (
+              <div key={b.tag} className="flex flex-col justify-between bg-card p-5">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-inksoft">
+                      {b.tag}
+                    </span>
+                    <Stamp kind={b.kind} animate={false}>
+                      {b.badge}
+                    </Stamp>
+                  </div>
+                  <h3 className="mt-2 font-display text-[15.5px] font-semibold text-ink">{b.title}</h3>
+                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-inksoft">{b.scope}</p>
+                </div>
+                <div className="mt-4 rounded-[4px] border border-line bg-paper2 px-3 py-2 text-[11.5px] leading-relaxed text-inksoft">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink">
+                    Mitigation:{" "}
+                  </span>
+                  {b.mitigation}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 

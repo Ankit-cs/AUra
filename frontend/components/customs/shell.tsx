@@ -11,6 +11,7 @@ import { Playground } from "./playground";
 import { ControlRoom } from "./control-room";
 import { SiteFooter } from "./footer";
 import { FloatingAgent } from "./floating-agent";
+import { CallProofPill } from "./call-proof";
 
 export type View = "home" | "why" | "agents" | "trust" | "agent" | "merchant";
 
@@ -144,6 +145,7 @@ export function AuraShell() {
       </main>
 
       <SiteFooter onEnter={go} />
+      {(view === "home" || view === "agent") && <CallProofPill onEnter={go} />}
       <FloatingAgent view={view} onEnter={go} />
     </div>
   );

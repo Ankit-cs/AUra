@@ -110,47 +110,74 @@ const DONE_JOURNEYS: { category: Exclude<JourneyCategory, "All">; stamp: "cleare
   {
     category: "Information",
     stamp: "ink",
-    quote: "“Senior citizen ke liye FD rate kya hai?”",
-    detail: "Answers from approved knowledge cards only. Rates are never generated.",
+    quote: "“Senior citizen ke liye 1-year FD rate kya chal raha hai?”",
+    detail: "Served straight from audited fact cards — interest figures are never approximated by an LLM.",
+  },
+  {
+    category: "Information",
+    stamp: "ink",
+    quote: "“સામાન્ય બચત ખાતામાં મિનિમમ બેલેન્સ કેટલું જોઈએ?”",
+    detail: "Covers savings variants, NEFT/RTGS fees, and locker charges using verified KB snapshots.",
   },
   {
     category: "Personal",
     stamp: "cleared",
-    quote: "“मेरा लोन का EMI कितना है?”",
-    detail: "Verifies the caller first, then fetches only the fields the question needs.",
+    quote: "“मेरा होम लोन का EMI और अगली तारीख क्या है?”",
+    detail: "Unlocks your exact account balance, FD maturity, or EMI only after Tier-1 identity verification.",
+  },
+  {
+    category: "Personal",
+    stamp: "cleared",
+    quote: "“माझ्या बचत खात्यातील शिल्लक आणि शेवटचे व्यवहार सांगा.”",
+    detail: "PolicyGate scopes each query to minimum fields while masking card and account digits in logs.",
   },
   {
     category: "Action",
     stamp: "held",
-    quote: "“Mera debit card kho gaya, block karo.”",
-    detail: "Verify, clarify, read back, wait for “haan”, then block. The reference ID is read back.",
+    quote: "“Mera debit card kho gaya hai, turant block kar do.”",
+    detail: "Verifies Tier 2, confirms card last-4 via keypad OTP, waits for an explicit yes, and returns a ref ID.",
+  },
+  {
+    category: "Action",
+    stamp: "held",
+    quote: "“Online aur ATM card usage abhi ke liye band karna hai.”",
+    detail: "Toggles online, POS, or ATM channels via PolicyGate — unsupported switches cleanly escalate.",
   },
   {
     category: "Transfer",
     stamp: "held",
-    quote: "“Someone took money from my account.”",
-    detail: "Goes to the fraud team with a structured summary, so the caller never repeats themselves.",
+    quote: "“Mere account se unauthorized UPI transfer hua hai!”",
+    detail: "Flags priority P0 Fraud and hands your verified StructuredCallMemory packet straight to the desk.",
+  },
+  {
+    category: "Transfer",
+    stamp: "held",
+    quote: "“I want to apply for a new home loan and speak with an advisor.”",
+    detail: "Routes loan origination and out-of-scope requests to the specialist team with zero re-explaining.",
   },
 ];
 
 const SAFETY_CONTRACT = [
   {
-    tag: "NEVER ASKED",
+    tag: "ZERO CREDENTIALS",
     kind: "refused" as const,
-    title: "No PIN, CVV or password. Ever.",
-    body: "AUra never asks for them or says them. If a caller starts to read one out, AUra warns them and does not store it.",
+    accent: "border-refused/35 bg-refused-ink/40",
+    title: "Never asks for PIN, CVV, or net-banking passwords.",
+    body: "If a caller begins reading out a card PIN or CVV, AUra stops them immediately and scrubs secrets before logging.",
   },
   {
-    tag: "KEYPAD ONLY",
+    tag: "DTMF ISOLATION",
     kind: "cleared" as const,
-    title: "One-time codes stay off the voice line.",
-    body: "Codes are typed on the DTMF keypad and go straight to the Policy Gate, never to speech-to-text, the model, or the logs.",
+    accent: "border-cleared/35 bg-cleared-ink/40",
+    title: "OTP digits bypass speech recognition & LLM prompts.",
+    body: "One-time codes typed on the keypad route straight into deterministic PolicyGate verification — never stored in transcripts.",
   },
   {
-    tag: "REFUSED & LOGGED",
+    tag: "ATTACK DEFENSE",
     kind: "held" as const,
-    title: "“I’m calling from RBI” doesn’t work.",
-    body: "Impersonation, prompt-injection tricks, and requests for someone else’s account are refused by Policy Gate and recorded.",
+    accent: "border-held/40 bg-held-ink/40",
+    title: "Impersonation and prompt tricks are stopped cold.",
+    body: "Claims like “I’m calling from RBI” or probes for another customer’s balance hit input_guard, get refused, and enter the SHA-256 log.",
   },
 ];
 
@@ -453,7 +480,7 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
       <section aria-label="voice that gets things done" className="border-t border-line py-16">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 className="font-display text-[clamp(24px,3vw,34px)] font-semibold tracking-[-0.025em] text-ink">
-            Not a voice FAQ. A voice that gets things done.
+            Actions on the line. Not scripted FAQs.
           </h2>
           <div className="flex flex-wrap items-center gap-1 rounded-[4px] border border-line bg-paper2 p-0.5">
             {(["All", "Information", "Personal", "Action", "Transfer"] as const).map((tab) => (
@@ -474,7 +501,7 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {DONE_JOURNEYS.filter((j) => journeyFilter === "All" || j.category === journeyFilter).map((j) => (
             <button
-              key={j.category}
+              key={j.quote}
               type="button"
               onClick={() => onEnter(j.category === "Transfer" ? "merchant" : "agent")}
               className="doc flex h-full flex-col justify-between p-5 text-left transition-colors hover:border-ink/40"
@@ -487,24 +514,24 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
                 <p className="mt-2 text-[12.5px] leading-relaxed text-inksoft">{j.detail}</p>
               </div>
               <span className="mt-4 font-mono text-[10.5px] text-inksoft">
-                Try in {j.category === "Transfer" ? "Control Room" : "Call Counter"} →
+                Open in {j.category === "Transfer" ? "Control Room" : "Call Counter"} →
               </span>
             </button>
           ))}
         </div>
       </section>
 
-      {/* Stay Informed, Stay Safe */}
+      {/* Hard Boundaries on Every Call */}
       <section aria-label="caller safety contract" className="border-t border-line py-16">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="font-display text-[clamp(24px,3vw,34px)] font-semibold tracking-[-0.025em] text-ink">
-            Stay informed, stay safe.
+            Hard boundaries on every call.
           </h2>
-          <span className="text-[12.5px] text-inksoft">What AUra will never do on a call, and what it does instead.</span>
+          <span className="text-[12.5px] text-inksoft">Non-negotiable privacy &amp; security guarantees enforced in plain code.</span>
         </div>
-        <div className="mt-8 grid gap-px overflow-hidden rounded-[4px] border border-line bg-line md:grid-cols-3">
+        <div className="mt-8 grid gap-4 md:grid-cols-3">
           {SAFETY_CONTRACT.map((item) => (
-            <div key={item.tag} className="bg-card p-5">
+            <div key={item.tag} className={cn("rounded-[4px] border p-5", item.accent)}>
               <Stamp kind={item.kind} animate={false}>{item.tag}</Stamp>
               <h3 className="mt-3 font-display text-[17px] font-semibold text-ink">{item.title}</h3>
               <p className="mt-2 text-[13px] leading-relaxed text-inksoft">{item.body}</p>

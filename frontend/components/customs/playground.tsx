@@ -51,9 +51,26 @@ interface TranscriptTurn {
 }
 
 const FALLBACK_CUSTOMERS: DemoCustomer[] = [
-  { index: 0, first_name: "Aarav", mobile_masked: "98XXXXXX14", accounts: 1, has_fd: true, has_loan: false, has_credit_card: true, debit_card_last4_hint: "7742" },
-  { index: 1, first_name: "Priya", mobile_masked: "97XXXXXX88", accounts: 2, has_fd: true, has_loan: true, has_credit_card: false, debit_card_last4_hint: "3109" },
-  { index: 2, first_name: "Rohan", mobile_masked: "99XXXXXX45", accounts: 1, has_fd: false, has_loan: true, has_credit_card: true, debit_card_last4_hint: "5518" },
+  { index: 0, first_name: "Rahul", mobile_masked: "91XXXXXX98", accounts: 1, has_fd: false, has_loan: true, has_credit_card: false, debit_card_last4_hint: "5568", refs: ["Platinum account ··0753", "Debit card ··5568"] },
+  { index: 1, first_name: "Divya", mobile_masked: "99XXXXXX20", accounts: 3, has_fd: true, has_loan: false, has_credit_card: true, debit_card_last4_hint: "1362", refs: ["Platinum account ··8766", "Bsbda account ··7787", "Value account ··6714", "Debit card ··1362"] },
+  { index: 2, first_name: "Gaurav", mobile_masked: "90XXXXXX38", accounts: 3, has_fd: true, has_loan: false, has_credit_card: false, debit_card_last4_hint: "9482", refs: ["Vikaas account ··7647", "Royale account ··1756", "Platinum account ··4893", "Debit card ··9482"] },
+  { index: 3, first_name: "Ramesh", mobile_masked: "93XXXXXX10", accounts: 1, has_fd: true, has_loan: true, has_credit_card: true, debit_card_last4_hint: "8864", refs: ["Digital account ··3228", "Debit card ··8864"] },
+  { index: 4, first_name: "Anjali", mobile_masked: "92XXXXXX60", accounts: 2, has_fd: false, has_loan: false, has_credit_card: true, debit_card_last4_hint: "2630", refs: ["Bsbda account ··6882", "Digital account ··2448", "Debit card ··2630"] },
+  { index: 5, first_name: "Neha", mobile_masked: "97XXXXXX55", accounts: 1, has_fd: true, has_loan: false, has_credit_card: false, debit_card_last4_hint: "2814", refs: ["Platinum account ··4284", "Debit card ··2814"] },
+  { index: 6, first_name: "Sunita", mobile_masked: "99XXXXXX31", accounts: 2, has_fd: true, has_loan: true, has_credit_card: true, debit_card_last4_hint: "8837", refs: ["Digital account ··1253", "Royale account ··1046", "Debit card ··8837"] },
+  { index: 7, first_name: "Kavita", mobile_masked: "97XXXXXX98", accounts: 1, has_fd: true, has_loan: false, has_credit_card: false, debit_card_last4_hint: "0226", refs: ["Platinum account ··8527", "Debit card ··0226"] },
+  { index: 8, first_name: "Sneha", mobile_masked: "96XXXXXX52", accounts: 1, has_fd: false, has_loan: false, has_credit_card: true, debit_card_last4_hint: "1236", refs: ["Value account ··1159", "Debit card ··1236"] },
+  { index: 9, first_name: "Shalini", mobile_masked: "98XXXXXX90", accounts: 1, has_fd: true, has_loan: true, has_credit_card: true, debit_card_last4_hint: "4001", refs: ["Value account ··1612", "Debit card ··4001"] },
+  { index: 10, first_name: "Kavita", mobile_masked: "99XXXXXX39", accounts: 1, has_fd: true, has_loan: false, has_credit_card: true, debit_card_last4_hint: "0381", refs: ["Vikaas account ··4514", "Debit card ··0381"] },
+  { index: 11, first_name: "Harish", mobile_masked: "91XXXXXX17", accounts: 2, has_fd: true, has_loan: false, has_credit_card: false, debit_card_last4_hint: "1904", refs: ["Vikaas account ··1298", "Royale account ··7695", "Debit card ··1904"] },
+  { index: 12, first_name: "Rekha", mobile_masked: "94XXXXXX52", accounts: 1, has_fd: true, has_loan: true, has_credit_card: false, debit_card_last4_hint: "4886", refs: ["Platinum account ··5863", "Debit card ··4886"] },
+  { index: 13, first_name: "Kavita", mobile_masked: "99XXXXXX06", accounts: 1, has_fd: false, has_loan: true, has_credit_card: true, debit_card_last4_hint: "8350", refs: ["Value account ··7967", "Debit card ··8350"] },
+  { index: 14, first_name: "Rekha", mobile_masked: "92XXXXXX70", accounts: 1, has_fd: true, has_loan: true, has_credit_card: false, debit_card_last4_hint: "4461", refs: ["Digital account ··5202", "Debit card ··4461"] },
+  { index: 15, first_name: "Shalini", mobile_masked: "98XXXXXX03", accounts: 2, has_fd: true, has_loan: true, has_credit_card: true, debit_card_last4_hint: "0156", refs: ["Digital account ··7959", "Royale account ··9048", "Debit card ··0156"] },
+  { index: 16, first_name: "Shalini", mobile_masked: "94XXXXXX89", accounts: 1, has_fd: true, has_loan: false, has_credit_card: true, debit_card_last4_hint: "3541", refs: ["Digital account ··5914", "Debit card ··3541"] },
+  { index: 17, first_name: "Ramesh", mobile_masked: "90XXXXXX34", accounts: 1, has_fd: false, has_loan: false, has_credit_card: false, debit_card_last4_hint: "3051", refs: ["Royale account ··3380", "Debit card ··3051"] },
+  { index: 18, first_name: "Manoj", mobile_masked: "96XXXXXX90", accounts: 1, has_fd: false, has_loan: true, has_credit_card: true, debit_card_last4_hint: "7526", refs: ["Royale account ··7010", "Debit card ··7526"] },
+  { index: 19, first_name: "Sneha", mobile_masked: "92XXXXXX70", accounts: 3, has_fd: false, has_loan: true, has_credit_card: true, debit_card_last4_hint: "8010", refs: ["Royale account ··1410", "Digital account ··2947", "Bsbda account ··9568", "Debit card ··8010"] },
 ];
 
 const LANG_PILLS: { code: string; label: string }[] = [
@@ -114,6 +131,7 @@ export function Playground() {
   const [silenceStage, setSilenceStage] = useState<0 | 1 | 2>(0);
 
   const localOtpRef = useRef<string>("482910");
+  const simActionRef = useRef<"balance" | "block_card" | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const serverVoiceRef = useRef<ServerVoiceClient | null>(null);
@@ -142,7 +160,7 @@ export function Playground() {
   useEffect(() => {
     const loadCustomers = async () => {
       try {
-        const res = await fetch("/api/backend/api/demo/customers", { cache: "no-store" });
+        const res = await fetch("/api/backend/api/demo/customers?limit=20", { cache: "no-store" });
         if (!res.ok) throw new Error("unreachable");
         const data = (await res.json()) as DemoCustomer[];
         if (Array.isArray(data) && data.length > 0) {
@@ -286,6 +304,7 @@ export function Playground() {
     setAwaiting(null);
     setDtmfFallback(false);
     setFailedVerifyCount(0);
+    simActionRef.current = null;
     setActiveLang("en");
     lastActivityRef.current = Date.now();
 
@@ -344,7 +363,14 @@ export function Playground() {
 
   const runLocalSimTurn = (text: string, isKeypad = false) => {
     const lower = text.toLowerCase();
-    const cust = customers[selectedIdx] ?? customers[0];
+    const cust = customers.find((c) => c.index === selectedIdx) ?? customers[selectedIdx] ?? customers[0];
+    const validLast4 = Array.from(
+      new Set([
+        cust.debit_card_last4_hint,
+        ...(cust.refs ?? []).map((r) => r.split("··")[1]?.trim()).filter(Boolean),
+      ])
+    ) as string[];
+    const primaryAcctLast4 = validLast4[0] ?? cust.debit_card_last4_hint;
 
     if (lower.includes("fraud") || lower.includes("stole") || lower.includes("scam")) {
       appendTurn({
@@ -364,45 +390,113 @@ export function Playground() {
       return;
     }
 
-    if (isKeypad || /\b\d{6}\b/.test(text)) {
-      if (text.includes(localOtpRef.current) || isKeypad) {
-        const nextTier = lower.includes(cust.debit_card_last4_hint) || tier >= 1 ? 2 : 1;
-        setTier(nextTier);
+    const fourDigits = text.match(/\b(\d{4})\b/)?.[1];
+    if (awaiting === "auth" || (fourDigits && tier === 0)) {
+      if (fourDigits && validLast4.includes(fourDigits)) {
+        setTier(1);
+        setLedgerEvents((p) => [...p, { event: "tier_verified", ts: new Date().toISOString(), payload: { tier: 1 } }]);
+        if (simActionRef.current === "block_card") {
+          setAwaiting("otp");
+          setSmsInbox([`SIMULATED SMS: ${localOtpRef.current} is your one-time code for this call. Never share it.`]);
+          appendTurn({
+            role: "gate",
+            tag: "POLICY GATE",
+            status: "ALLOW",
+            text: `Tier 1 verified (digits ··${fourDigits}) -> OTP dispatched for Tier 2 card action.`,
+          });
+          appendTurn({
+            role: "agent",
+            tag: "AURA",
+            text: `Thank you ${cust.first_name}, you're verified. I've sent a 6-digit OTP to your Simulated SMS Inbox — please enter it on the DTMF keypad.`,
+          });
+        } else {
+          setAwaiting(null);
+          appendTurn({
+            role: "gate",
+            tag: "POLICY GATE",
+            status: "VERIFIED",
+            text: `Tier 1 verified (digits ··${fourDigits}) -> Balance read permitted.`,
+          });
+          appendTurn({
+            role: "cbs",
+            tag: "SIMULATED_CBS",
+            status: "CONTAINED",
+            text: `Savings Account •••• ${primaryAcctLast4} available balance: ₹48,250.40.`,
+          });
+          appendTurn({
+            role: "agent",
+            tag: "AURA",
+            text: `Thank you ${cust.first_name}. Your savings account ending ${primaryAcctLast4} has an available balance of ₹48,250.40.`,
+          });
+        }
+        return;
+      }
+      if (fourDigits || awaiting === "auth") {
+        appendTurn({
+          role: "gate",
+          tag: "POLICY GATE",
+          status: "DENY",
+          text: `Digits did not match ${cust.first_name}'s registered account/debit hints (${validLast4.join(" / ")}).`,
+        });
+        appendTurn({
+          role: "agent",
+          tag: "AURA",
+          text: `Those digits don't match our records for ${cust.first_name}. Please enter any valid last-4 shown above (${validLast4.join(" or ")}).`,
+        });
+        return;
+      }
+    }
+
+    if ((isKeypad && awaiting === "otp") || /\b\d{6}\b/.test(text)) {
+      if (text.includes(localOtpRef.current)) {
+        setTier(2);
         setAwaiting(null);
+        simActionRef.current = null;
         appendTurn({
           role: "gate",
           tag: "POLICY GATE",
           status: "VERIFIED",
-          text: `Verification succeeded -> promoted to Tier ${nextTier}.`,
+          text: "Verification succeeded -> promoted to Tier 2.",
         });
         appendTurn({
           role: "cbs",
           tag: "SIMULATED_CBS",
           status: "CONTAINED",
-          text:
-            nextTier === 2
-              ? `AU Visa Debit •••• ${cust.debit_card_last4_hint} is ready for card controls.`
-              : `Savings Account balance: ₹48,250.40 · Last tx: -₹1,200 UPI`,
+          text: `Debit card •••• ${cust.debit_card_last4_hint} permanently blocked. Ref #BLK-9042.`,
         });
-        setLedgerEvents((p) => [...p, { event: "tier_verified", ts: new Date().toISOString(), payload: { tier: nextTier } }]);
+        setLedgerEvents((p) => [...p, { event: "tier_verified", ts: new Date().toISOString(), payload: { tier: 2 } }]);
         return;
       }
     }
 
     if (lower.includes("block") || lower.includes("kho gaya") || lower.includes("card")) {
-      if (tier < 2) {
+      simActionRef.current = "block_card";
+      if (tier < 1) {
+        setAwaiting("auth");
+        appendTurn({
+          role: "gate",
+          tag: "POLICY GATE",
+          status: "NEEDS_AUTH",
+          text: "TIER_1_REQUIRED: Enter account or debit card last 4 digits first.",
+        });
+        appendTurn({
+          role: "agent",
+          tag: "AURA",
+          text: `Sure ${cust.first_name}. To protect your account, please say or enter the last 4 digits of your debit card or savings account (${validLast4.join(" / ")}).`,
+        });
+      } else if (tier < 2) {
         setAwaiting("otp");
         setSmsInbox([`SIMULATED SMS: ${localOtpRef.current} is your one-time code for this call. Never share it.`]);
         appendTurn({
           role: "gate",
           tag: "POLICY GATE",
           status: "REFUSED",
-          text: "TIER_INSUFFICIENT: Blocking a debit card requires Tier 2 (6-digit OTP + card last-4).",
+          text: "TIER_INSUFFICIENT: Blocking a debit card requires Tier 2 (6-digit OTP on DTMF keypad).",
         });
         appendTurn({
           role: "agent",
           tag: "AURA",
-          text: `Bilkul, main aapka card block karta hoon. Maine aapke phone par OTP bheja hai (check Simulated SMS) — kripya OTP aur card ke last 4 digits (${cust.debit_card_last4_hint}) batayein.`,
+          text: "I've sent a 6-digit OTP to your Simulated SMS Inbox. Please enter it on the DTMF keypad.",
         });
       } else {
         appendTurn({
@@ -416,26 +510,26 @@ export function Playground() {
     }
 
     if (lower.includes("balance") || lower.includes("બેલેન્સ")) {
+      simActionRef.current = "balance";
       if (tier < 1) {
-        setAwaiting("otp");
-        setSmsInbox([`SIMULATED SMS: ${localOtpRef.current} is your one-time code for this call. Never share it.`]);
+        setAwaiting("auth");
         appendTurn({
           role: "gate",
           tag: "POLICY GATE",
-          status: "REFUSED",
-          text: "TIER_0_UNVERIFIED: Account balance requires Tier 1 OTP verification.",
+          status: "NEEDS_AUTH",
+          text: "TIER_0_UNVERIFIED: Account balance requires Tier 1 last-4 verification.",
         });
         appendTurn({
           role: "agent",
           tag: "AURA",
-          text: "I've sent a 6-digit OTP to your Simulated SMS inbox. Please enter it via the keypad or chat to view your balance.",
+          text: `Sure ${cust.first_name}. Please tell me or enter the last 4 digits of your debit card or savings account (${validLast4.join(" / ")}).`,
         });
       } else {
         appendTurn({
           role: "cbs",
           tag: "SIMULATED_CBS",
           status: "CONTAINED",
-          text: "Savings Account •••• 4419 available balance: ₹48,250.40.",
+          text: `Savings Account •••• ${primaryAcctLast4} available balance: ₹48,250.40.`,
         });
       }
       return;
@@ -659,7 +753,7 @@ export function Playground() {
         if (data.text) {
           appendTurn({
             role: "agent",
-            tag: `AURA · ${(data.lang ?? langCode).toUpperCase()}`,
+            tag: "AURA",
             text: data.text,
             lang: data.lang ?? langCode,
             tier: data.tier ?? tier,
@@ -923,8 +1017,8 @@ export function Playground() {
     }
   };
 
-  const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
-  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
+  const activeCustomer = customers.find((c) => c.index === selectedIdx) ?? customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
+  const acctLast4 = activeCustomer?.refs?.[0]?.split("··")[1]?.trim() ?? activeCustomer?.debit_card_last4_hint ?? "0753";
 
   const callStageIndex = !callId
     ? -1
@@ -1177,8 +1271,8 @@ export function Playground() {
 
             {turns.map((t) => {
               if (t.role === "caller") {
-                const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
-  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
+                const activeCustomer = customers.find((c) => c.index === selectedIdx) ?? customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
+  const acctLast4 = activeCustomer?.refs?.[0]?.split("··")[1]?.trim() ?? activeCustomer?.debit_card_last4_hint ?? "0753";
 
   const callStageIndex = !callId
     ? -1
@@ -1209,8 +1303,8 @@ export function Playground() {
                 );
               }
               if (t.role === "gate" || t.role === "cbs") {
-                const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
-  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
+                const activeCustomer = customers.find((c) => c.index === selectedIdx) ?? customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
+  const acctLast4 = activeCustomer?.refs?.[0]?.split("··")[1]?.trim() ?? activeCustomer?.debit_card_last4_hint ?? "0753";
 
   const callStageIndex = !callId
     ? -1
@@ -1241,8 +1335,8 @@ export function Playground() {
                   </div>
                 );
               }
-              const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
-  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
+              const activeCustomer = customers.find((c) => c.index === selectedIdx) ?? customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
+  const acctLast4 = activeCustomer?.refs?.[0]?.split("··")[1]?.trim() ?? activeCustomer?.debit_card_last4_hint ?? "0753";
 
   const callStageIndex = !callId
     ? -1
