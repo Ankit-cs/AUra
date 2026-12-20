@@ -24,6 +24,7 @@ const TARGET_RATE = 16000;
 const END_SILENCE_MS = 750;
 const MIN_SPEECH_MS = 250;
 const BARGE_IN_MS = 220;
+const ECHO_TAIL_MS = 450;
 
 export function encodeWav(chunks: Float32Array[], sampleRate: number): Blob {
   const len = chunks.reduce((n, c) => n + c.length, 0);
@@ -122,12 +123,17 @@ export class ServerVoiceClient {
   private silenceMs = 0;
   private busy = false;
   private onsetAt = 0;
+  private overlap = false;
+  private quietUntil = 0;
+  private playTap: AnalyserNode | null = null;
+  private playLevel = 0;
+  private tapBuf = new Float32Array(1024);
   private player: HTMLAudioElement | null = null;
   private generation = 0;
 
   async start(handlers: {
     onSpeechStart?: () => void;
-    onTurn: (wav: Blob) => Promise<void>;
+    onTurn: (wav: Blob, meta?: { overlap: boolean }) => Promise<void>;
     onBargeIn?: (stopMs: number) => void;
   }): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -151,8 +157,24 @@ export class ServerVoiceClient {
       let sum = 0;
       for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
       const rms = Math.sqrt(sum / buf.length);
-      if (!this.speaking) this.floor = this.floor * 0.95 + rms * 0.05;
-      const voiced = rms > Math.max(0.012, this.floor * 3);
+      const now = performance.now();
+      if (!this.player && now < this.quietUntil) {
+        this.frames = [];
+        this.speechMs = 0;
+        this.silenceMs = 0;
+        this.speaking = false;
+        return;
+      }
+      if (!this.speaking && !this.player) this.floor = this.floor * 0.95 + rms * 0.05;
+      if (this.player && this.playTap) {
+        this.playTap.getFloatTimeDomainData(this.tapBuf);
+        let p = 0;
+        for (let i = 0; i < this.tapBuf.length; i++) p += this.tapBuf[i] * this.tapBuf[i];
+        this.playLevel = Math.max(Math.sqrt(p / this.tapBuf.length), this.playLevel * 0.97);
+      }
+      const voiced = this.player
+        ? rms > Math.max(0.08, this.floor * 10, this.playLevel * 0.6)
+        : rms > Math.max(0.015, this.floor * 3);
 
       if (voiced) {
         if (this.speechMs === 0) this.onsetAt = performance.now();
@@ -164,6 +186,7 @@ export class ServerVoiceClient {
         }
         if (!this.speaking && this.speechMs >= 60) {
           this.speaking = true;
+          this.overlap = Boolean(this.player);
           handlers.onSpeechStart?.();
         }
       } else if (this.speaking) {
@@ -177,15 +200,17 @@ export class ServerVoiceClient {
 
       if (this.speaking && this.silenceMs >= END_SILENCE_MS) {
         const turn = this.frames;
+        const overlapped = this.overlap;
         this.frames = [];
         this.speaking = false;
+        this.overlap = false;
         this.silenceMs = 0;
         const total = this.speechMs;
         this.speechMs = 0;
         if (total >= MIN_SPEECH_MS && !this.busy) {
           this.busy = true;
           const wav = encodeWav(turn, this.ctx.sampleRate);
-          void handlers.onTurn(wav).finally(() => {
+          void handlers.onTurn(wav, { overlap: overlapped }).finally(() => {
             this.busy = false;
           });
         }
@@ -198,8 +223,24 @@ export class ServerVoiceClient {
     const gen = this.generation;
     const fmt = codec === "mp3" ? "mpeg" : codec;
     this.player = new Audio(`data:audio/${fmt};base64,${b64}`);
+    this.playTap = null;
+    if (this.ctx && this.ctx.state === "running") {
+      try {
+        const node = this.ctx.createMediaElementSource(this.player);
+        const tap = this.ctx.createAnalyser();
+        tap.fftSize = 1024;
+        node.connect(tap);
+        tap.connect(this.ctx.destination);
+        this.playTap = tap;
+      } catch {
+        /* ignore */
+      }
+    }
     const finish = () => {
       this.player = null;
+      this.playTap = null;
+      this.playLevel = 0;
+      this.quietUntil = performance.now() + ECHO_TAIL_MS;
       if (gen === this.generation) onEnd?.();
     };
     this.player.onended = finish;

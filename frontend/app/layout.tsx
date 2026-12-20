@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "AUra — AU Bank Multilingual Inbound Voice Counter",
   description:
-    "Both sides of the multilingual voice banking counter: the caller experience in 10+ Indian languages, and the supervisor control room with policy gates, priority handoff, and a hash-chained audit ledger.",
+    "Both sides of the multilingual voice banking counter: the caller experience in 12 AU Bank languages, and the supervisor control room with policy gates, priority handoff, and a hash-chained audit ledger.",
 };
 
 export const viewport: Viewport = {
