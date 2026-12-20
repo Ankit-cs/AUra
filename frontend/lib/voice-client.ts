@@ -142,6 +142,93 @@ export async function fetchVoiceStatus(): Promise<VoiceStatus> {
   return { server_voice: false, streaming: false, fallback: "browser Web Speech API" };
 }
 
+let _sharedAudio: HTMLAudioElement | null = null;
+let _unlockCtx: AudioContext | null = null;
+let _speechPrimed = false;
+const SILENT_WAV_URI =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+function getSharedAudio(): HTMLAudioElement | null {
+  if (typeof window === "undefined") return null;
+  if (!_sharedAudio) {
+    _sharedAudio = new Audio();
+    _sharedAudio.setAttribute("playsinline", "true");
+    _sharedAudio.preload = "auto";
+  }
+  return _sharedAudio;
+}
+
+/** Call synchronously inside a click/tap handler before any await so iOS Safari and Android Chrome allow async TTS playback. */
+export function unlockMobileAudio(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const audio = getSharedAudio();
+    if (audio && audio.paused && !audio.src) {
+      audio.src = SILENT_WAV_URI;
+      void audio.play().then(() => {
+        audio.pause();
+        audio.currentTime = 0;
+      }).catch(() => {
+        /* ignore if still locked */
+      });
+    }
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (Ctx) {
+      if (!_unlockCtx) _unlockCtx = new Ctx();
+      if (_unlockCtx.state === "suspended") void _unlockCtx.resume();
+    }
+    if ("speechSynthesis" in window && !_speechPrimed) {
+      _speechPrimed = true;
+      window.speechSynthesis.getVoices();
+      const u = new SpeechSynthesisUtterance("");
+      u.volume = 0;
+      window.speechSynthesis.speak(u);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function playBase64Audio(
+  b64: string,
+  codec = "wav",
+  onDone?: () => void
+): Promise<HTMLAudioElement | null> {
+  const fmt = codec === "mp3" ? "mpeg" : codec || "wav";
+  const src = `data:audio/${fmt};base64,${b64}`;
+  const audio = getSharedAudio();
+  if (!audio) return null;
+  audio.pause();
+  audio.src = src;
+  audio.onended = () => onDone?.();
+  try {
+    await audio.play();
+    return audio;
+  } catch {
+    // Fallback via unlocked Web Audio API buffer if HTMLAudioElement playback is still restricted
+    if (_unlockCtx) {
+      try {
+        if (_unlockCtx.state === "suspended") await _unlockCtx.resume();
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const decoded = await _unlockCtx.decodeAudioData(bytes.buffer.slice(0));
+        const node = _unlockCtx.createBufferSource();
+        node.buffer = decoded;
+        node.connect(_unlockCtx.destination);
+        node.onended = () => onDone?.();
+        node.start(0);
+        return audio;
+      } catch {
+        /* ignore */
+      }
+    }
+    throw new Error("mobile audio playback blocked");
+  }
+}
+
 export async function playServerTts(
   text: string,
   lang = "hinglish",
@@ -160,11 +247,7 @@ export async function playServerTts(
     if (!res.ok) throw new Error("tts unavailable");
     const data = (await res.json()) as { audio_b64?: string; audio_codec?: string };
     if (!data.audio_b64) throw new Error("empty audio");
-    const fmt = data.audio_codec === "mp3" ? "mpeg" : data.audio_codec || "wav";
-    const audio = new Audio(`data:audio/${fmt};base64,${data.audio_b64}`);
-    audio.onended = () => onDone?.();
-    await audio.play();
-    return audio;
+    return await playBase64Audio(data.audio_b64, data.audio_codec || "wav", onDone);
   } catch {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -219,6 +302,7 @@ export class ServerVoiceClient {
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
     this.ctx = new AudioContext();
+    if (this.ctx.state === "suspended") await this.ctx.resume();
     await this.ctx.audioWorklet.addModule("/pcm-worklet.js");
     this.src = this.ctx.createMediaStreamSource(this.stream);
     this.proc = new AudioWorkletNode(this.ctx, "pcm-capture", { processorOptions: { mode: "float" } });
@@ -428,6 +512,7 @@ export class StreamVoiceClient {
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
     this.ctx = new AudioContext();
+    if (this.ctx.state === "suspended") await this.ctx.resume();
     await this.ctx.audioWorklet.addModule("/pcm-worklet.js");
     this.src = this.ctx.createMediaStreamSource(this.stream);
     this.proc = new AudioWorkletNode(this.ctx, "pcm-capture", {
@@ -635,6 +720,7 @@ export class GeminiLiveClient {
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
     this.ctx = new AudioContext();
+    if (this.ctx.state === "suspended") await this.ctx.resume();
     await this.ctx.audioWorklet.addModule("/pcm-worklet.js");
     this.src = this.ctx.createMediaStreamSource(this.stream);
     this.proc = new AudioWorkletNode(this.ctx, "pcm-capture", {

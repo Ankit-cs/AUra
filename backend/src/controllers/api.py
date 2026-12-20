@@ -314,8 +314,10 @@ def hangup(call_id: str, x_aura_state: str | None = Header(None)):
 def voice_status():
     streaming = voice.enabled and not os.environ.get("VERCEL") and isinstance(turn_voice.primary, SarvamVoice)
     return {
-        "server_voice": turn_voice.enabled or piper.enabled,
-        "provider": turn_voice.primary.__class__.__name__.replace("Voice", "") if turn_voice.enabled else ("Piper" if piper.enabled else "Browser"),
+        "server_voice": turn_voice.enabled,
+        "server_stt": turn_voice.enabled,
+        "server_tts": turn_voice.enabled or piper.enabled or edge_voice.enabled,
+        "provider": turn_voice.primary.__class__.__name__.replace("Voice", "") if turn_voice.enabled else ("Piper" if piper.enabled else ("Edge" if edge_voice.enabled else "Browser")),
         "elevenlabs_enabled": any(getattr(v, "name", "") == "elevenlabs" and v.enabled for v in getattr(turn_voice, "voices", [])),
         "piper_tts": piper.enabled,
         "neural_tts": edge_voice.enabled,

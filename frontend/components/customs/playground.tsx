@@ -21,8 +21,10 @@ import {
   StreamVoiceClient,
   StreetNoiseSimulator,
   fetchVoiceStatus,
+  playBase64Audio,
   playServerTts,
   setBrowserAmbient,
+  unlockMobileAudio,
   type VoiceStatus,
 } from "@/lib/voice-client";
 import { VoiceWaveform } from "./voice-waveform";
@@ -294,6 +296,7 @@ export function Playground() {
 
   const startCall = async (idx = selectedIdx, skipGreeting = false): Promise<{ cid: string; st: string } | null> => {
     if (busy && !skipGreeting) return null;
+    unlockMobileAudio();
     if (!skipGreeting) setBusy(true);
     setTurns([]);
     setSmsInbox([]);
@@ -545,6 +548,7 @@ export function Playground() {
   const sendSay = async (rawText: string) => {
     const text = rawText.trim();
     if (!text || busy || ended) return;
+    unlockMobileAudio();
     setBusy(true);
     setInput("");
 
@@ -666,6 +670,7 @@ export function Playground() {
   const sendKeypad = async () => {
     const digits = keypadInput.replace(/\D/g, "");
     if (digits.length < 1 || digits.length > 8 || busy || !callId || ended) return;
+    unlockMobileAudio();
     setBusy(true);
     setKeypadInput("");
     appendTurn({ role: "caller", tag: "DTMF", text: `Keypad: ${digits}` });
@@ -727,6 +732,7 @@ export function Playground() {
   };
 
   const handleLanguageSelect = async (langCode: string) => {
+    unlockMobileAudio();
     setActiveLang(langCode);
     if (!callId || ended) return;
     if (backendMode === "LOCAL_SIM" || !callState || callState === "local_sim") {
@@ -800,6 +806,7 @@ export function Playground() {
 
   const toggleLiveVoice = async () => {
     if (!callId || ended) return;
+    unlockMobileAudio();
     if (liveVoiceOn) {
       serverVoiceRef.current?.stop();
       streamVoiceRef.current?.stop();
@@ -884,12 +891,21 @@ export function Playground() {
               if (!res.ok) throw new Error("speak failed");
               const data = await res.json();
               if (data.echo) return;
-              if (data.transcript) appendTurn({ role: "caller", tag: "VOICE", text: data.transcript });
+              const heardText = data.heard || data.transcript;
+              if (heardText) appendTurn({ role: "caller", tag: "VOICE", text: String(heardText) });
               if (data.text) appendTurn({ role: "agent", tag: "AURA · VOICE", text: data.text, lang: data.lang });
               if (typeof data.tier === "number") setTier(data.tier);
               if (data.state) setCallState(data.state);
-              if (data.audio_b64) client.play(data.audio_b64, data.audio_codec || "wav");
+              if (data.audio_b64) {
+                await playBase64Audio(data.audio_b64, data.audio_codec || "wav");
+              } else if (data.text && speakReplies) {
+                await playServerTts(data.text, data.lang ?? activeLang, undefined, ambientPreset);
+              }
               void refreshSmsAndLedger(callId, data.state ?? callState);
+            } catch {
+              serverVoiceRef.current?.stop();
+              setLiveVoiceOn(false);
+              toggleVoiceInput();
             } finally {
               setBusy(false);
             }
@@ -907,6 +923,7 @@ export function Playground() {
 
   const replayIntro = async () => {
     if (busy) return;
+    unlockMobileAudio();
     setBusy(true);
     try {
       const res = await fetch("/api/backend/api/voice/intro", {
@@ -925,9 +942,7 @@ export function Playground() {
           });
         }
         if (data.audio_b64) {
-          const fmt = data.audio_codec === "mp3" ? "mpeg" : data.audio_codec || "wav";
-          const audio = new Audio(`data:audio/${fmt};base64,${data.audio_b64}`);
-          await audio.play();
+          await playBase64Audio(data.audio_b64, data.audio_codec || "wav");
         } else if (data.text && speakReplies) {
           await playServerTts(data.text, activeLang);
         }
