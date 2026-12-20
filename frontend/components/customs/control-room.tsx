@@ -74,6 +74,46 @@ const FALLBACK_LANGS = [
   { lang: "mr-IN", count: 5 },
 ];
 
+const INSIGHTS_LANGS = [
+  { lang: "Hinglish", count: 64 },
+  { lang: "English", count: 47 },
+  { lang: "Hindi", count: 14 },
+  { lang: "Marathi", count: 9 },
+  { lang: "Gujarati", count: 8 },
+];
+
+const UNRESOLVED_NEEDS = [
+  { query: "what are the charges for a cheque book", lang: "English" },
+  { query: "credit card ke reward points kaise redeem karein", lang: "Hinglish" },
+  { query: "can I open an NRI account over the phone", lang: "English" },
+  { query: "what is the daily UPI limit", lang: "English" },
+  { query: "locker ka charge kitna hai", lang: "Hinglish" },
+  { query: "लॉकर का किराया कितना है", lang: "Hindi" },
+];
+
+const FRICTION_BY_JOURNEY = [
+  { journey: "Block a card", calls: 24, avgTurns: "5.0", toPerson: "4.2%", highFriction: "0%" },
+  { journey: "Balance", calls: 20, avgTurns: "3.4", toPerson: "10%", highFriction: "5%" },
+  { journey: "Product question", calls: 19, avgTurns: "1.6", toPerson: "0%", highFriction: "0%" },
+  { journey: "Loan / EMI", calls: 14, avgTurns: "3.0", toPerson: "0%", highFriction: "0%" },
+  { journey: "Fraud report", calls: 11, avgTurns: "2.2", toPerson: "100%", highFriction: "0%" },
+  { journey: "Card on/off controls", calls: 8, avgTurns: "4.1", toPerson: "0%", highFriction: "0%" },
+];
+
+const ESCALATION_REASONS = [
+  { reason: "Asked for a human", count: 12 },
+  { reason: "Suspected fraud", count: 10 },
+  { reason: "Fraud, card blocked", count: 1 },
+  { reason: "Verification failed", count: 1 },
+  { reason: "Action failed", count: 1 },
+];
+
+const VOICE_LATENCY_STAGES = [
+  { stage: "Speech-to-text", median: "445 ms", max: "693 ms" },
+  { stage: "AUra engine + Policy Gate", median: "46 ms", max: "66 ms" },
+  { stage: "Text-to-speech (first sentence)", median: "514 ms", max: "781 ms" },
+];
+
 export function ControlRoom() {
   const [queue, setQueue] = useState<QueueItem[]>(FALLBACK_QUEUE);
   const [liveCalls, setLiveCalls] = useState<LiveCall[]>([]);
@@ -297,7 +337,7 @@ export function ControlRoom() {
                   key={l.lang}
                   label={l.lang}
                   value={l.count}
-                  max={25}
+                  max={64}
                   kind="cleared"
                   right={`${l.count} calls`}
                 />
@@ -324,6 +364,168 @@ export function ControlRoom() {
           </div>
         </div>
       </div>
+
+      {/* Control Room Insights */}
+      <section className="space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <SectionLabel>control room insights · computed from call ledger</SectionLabel>
+            <h2 className="mt-2 font-display text-[22px] font-semibold tracking-[-0.02em] text-ink">
+              What callers need, where they struggle, and how AUra performs.
+            </h2>
+          </div>
+          <span className="font-mono text-[11px] text-inksoft">
+            Snapshot: 142 simulated demo calls + live backend telemetry
+          </span>
+        </div>
+
+        {/* 6-Metric Ledger Snapshot */}
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[4px] border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            { v: "142", l: "calls" },
+            { v: "80.6%", l: "resolved by AUra" },
+            { v: "6", l: "card actions with ref ID" },
+            { v: "10", l: "unanswered questions to add" },
+            { v: "7", l: "social-engineering refused" },
+            { v: "5", l: "languages heard" },
+          ].map((m) => (
+            <div key={m.l} className="bg-card p-4">
+              <div className="font-display text-[24px] font-semibold tracking-[-0.02em] text-ink">
+                {m.v}
+              </div>
+              <div className="mt-1 text-[11.5px] leading-snug text-inksoft">{m.l}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Unresolved Needs + Friction by Journey */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="doc overflow-hidden">
+            <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+              <span className="text-[13.5px] font-medium text-ink">Unresolved needs</span>
+              <span className="font-mono text-[10.5px] text-inksoft">
+                Knowledge-base backlog · redacted
+              </span>
+            </div>
+            <div className="divide-y divide-line">
+              {UNRESOLVED_NEEDS.map((item) => (
+                <div
+                  key={item.query}
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 text-[12.5px] sm:px-5"
+                >
+                  <span className="text-ink">{item.query}</span>
+                  <span className="shrink-0 font-mono text-[11px] text-inksoft">{item.lang}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="doc overflow-hidden">
+            <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+              <span className="text-[13.5px] font-medium text-ink">Friction by journey</span>
+              <span className="font-mono text-[10.5px] text-inksoft">turn &amp; handoff split</span>
+            </div>
+            <div className="grid grid-cols-[1.4fr_56px_74px_78px_82px] gap-2 border-b border-line bg-paper2 px-4 py-2 font-mono text-[10px] uppercase tracking-[0.06em] text-inksoft sm:px-5">
+              <span>Journey</span>
+              <span className="text-right">Calls</span>
+              <span className="text-right">Avg turns</span>
+              <span className="text-right">To person</span>
+              <span className="text-right">Friction</span>
+            </div>
+            <div className="divide-y divide-line">
+              {FRICTION_BY_JOURNEY.map((row) => (
+                <div
+                  key={row.journey}
+                  className="grid grid-cols-[1.4fr_56px_74px_78px_82px] items-center gap-2 px-4 py-2.5 text-[12.5px] sm:px-5"
+                >
+                  <span className="font-medium text-ink">{row.journey}</span>
+                  <span className="text-right font-mono tabular-nums text-inksoft">{row.calls}</span>
+                  <span className="text-right font-mono tabular-nums text-inksoft">{row.avgTurns}</span>
+                  <span className="text-right font-mono tabular-nums text-inksoft">{row.toPerson}</span>
+                  <div className="text-right">
+                    <Stamp kind={row.highFriction === "0%" ? "cleared" : "held"} animate={false}>
+                      {row.highFriction}
+                    </Stamp>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="border-t border-line bg-paper2/60 px-4 py-2.5 text-[11px] text-inksoft sm:px-5">
+              High friction: 3+ clarifications, 8+ turns, a failed verification, or a transfer for not understanding.
+            </div>
+          </div>
+        </div>
+
+        {/* Escalation Reasons + Language Split + Friction Finding */}
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="doc p-4 sm:p-5">
+            <SectionLabel>why calls went to a person</SectionLabel>
+            <div className="mt-3 space-y-1.5">
+              {ESCALATION_REASONS.map((r) => (
+                <MeterBar
+                  key={r.reason}
+                  label={r.reason}
+                  value={r.count}
+                  max={12}
+                  kind="held"
+                  right={`${r.count}`}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="doc p-4 sm:p-5">
+            <SectionLabel>language of each call</SectionLabel>
+            <div className="mt-3 space-y-1.5">
+              {INSIGHTS_LANGS.map((l) => (
+                <MeterBar
+                  key={l.lang}
+                  label={l.lang}
+                  value={l.count}
+                  max={64}
+                  kind="cleared"
+                  right={`${l.count}`}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-[4px] border border-held/40 bg-held-ink p-5">
+            <div className="label-caps text-held">finding</div>
+            <div className="mt-2 font-display text-[32px] font-semibold tracking-[-0.03em] text-ink">
+              63% → 0%
+            </div>
+            <p className="mt-2 text-[12.5px] leading-relaxed text-inksoft">
+              Block-card friction after the fix: &ldquo;pehla wala&rdquo; is now understood, and after three tries AUra offers a person instead of looping.
+            </p>
+          </div>
+        </div>
+
+        {/* Voice Latency per Stage */}
+        <div className="doc overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+            <span className="text-[13.5px] font-medium text-ink">Voice latency per stage</span>
+            <span className="font-mono text-[11px] text-inksoft">8 live Sarvam turns, 8 languages</span>
+          </div>
+          <div className="grid grid-cols-[1.6fr_110px_110px] gap-3 border-b border-line bg-paper2 px-4 py-2 font-mono text-[10px] uppercase tracking-[0.06em] text-inksoft sm:px-5">
+            <span>Stage</span>
+            <span className="text-right">Median</span>
+            <span className="text-right">Max</span>
+          </div>
+          <div className="divide-y divide-line">
+            {VOICE_LATENCY_STAGES.map((s) => (
+              <div
+                key={s.stage}
+                className="grid grid-cols-[1.6fr_110px_110px] items-center gap-3 px-4 py-3 text-[13px] sm:px-5"
+              >
+                <span className="font-medium text-ink">{s.stage}</span>
+                <span className="text-right font-mono tabular-nums text-inksoft">{s.median}</span>
+                <span className="text-right font-mono tabular-nums text-inksoft">{s.max}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
       <RoiCalculator />
     </div>
