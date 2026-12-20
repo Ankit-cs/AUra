@@ -1,4 +1,4 @@
-# Marathi reply pack for HaanJi.
+# Marathi reply pack for AUra.
 # Status: DRAFT. Written for the prototype, pending review by a native Marathi speaker
 # from AU's contact centre before any customer hears it. Placeholders in {braces} are filled
 # by code from system data (amounts, card endings, dates, reference numbers) and must be kept.
@@ -31,8 +31,8 @@ templates:
   fd_no_estimate: "आपली एफडी {amount} ची आहे, {rate} टक्के दराने, {date} रोजी परिपक्व होईल. नेमकी परिपक्वता रक्कम मी या कॉलवर काढू शकत नाही; AU 0101 ॲप किंवा शाखेत दिसेल."
   due_passed: "ही देय तारीख उलटून गेली आहे. आपण भरणा केला असेल तर दिसायला थोडा वेळ लागू शकतो; AU 0101 ॲप किंवा नेट बँकिंगमध्ये ताजी स्थिती मिळेल."
   salary_note: "याच खात्यात आपला पगार जमा होतो."
-  greeting: "नमस्कार! AU बँकेत आपले स्वागत आहे. मी HaanJi, एक AI सहाय्यक आहे. हा कॉल गुणवत्ता आणि प्रशिक्षणासाठी रेकॉर्ड केला जात आहे. आपण मराठी, हिंदी किंवा इंग्रजीत बोलू शकता. सांगा, मी काय मदत करू?"
-  who_are_you: "मी HaanJi आहे, AU बँकेची AI व्हॉइस सहाय्यक, माणूस नाही. आपल्याला हवे तेव्हा मी आपल्याला आमच्या टीमशी जोडू शकते."
+  greeting: "नमस्कार! AU बँकेत आपले स्वागत आहे. मी AUra, एक AI सहाय्यक आहे. हा कॉल गुणवत्ता आणि प्रशिक्षणासाठी रेकॉर्ड केला जात आहे. आपण मराठी, हिंदी किंवा इंग्रजीत बोलू शकता. सांगा, मी काय मदत करू?"
+  who_are_you: "मी AUra आहे, AU बँकेची AI व्हॉइस सहाय्यक, माणूस नाही. आपल्याला हवे तेव्हा मी आपल्याला आमच्या टीमशी जोडू शकते."
   ask_verify: "नक्की. आपल्या खात्याच्या सुरक्षेसाठी, कृपया आपल्या डेबिट कार्डचे किंवा सेव्हिंग्स खात्याचे शेवटचे चार अंक सांगा."
   verify_ok: "धन्यवाद {name}, आपली ओळख पटली आहे."
   verify_fail: "हे अंक आमच्या नोंदीशी जुळत नाहीत. आपल्याकडे अजून {left} प्रयत्न बाकी आहेत."

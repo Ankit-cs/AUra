@@ -1,4 +1,4 @@
-# HaanJi's voice per language: stock Sarvam Bulbul v4 personas only (the brief rules out copying a specific person).
+# AUra's voice per language: stock Sarvam Bulbul v4 personas only (the brief rules out copying a specific person).
 # One family where it exists (ishita for en, enhi, hi, mr), so a caller who switches language still hears the same assistant.
 # `female` records that we judged the persona to be a woman's voice from its name; it is a claim to check by ear
 # (scripts/voice_audition.py makes the audition page). `pace` 1.0 is Sarvam's default; `pitch` is -0.5 to 0.5.

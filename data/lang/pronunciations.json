@@ -3,7 +3,7 @@
     "hi-IN": {
       "AU Bank": "ए यू बैंक",
       "AU": "ए यू",
-      "HaanJi": "हाँजी",
+      "AUra": "हाँजी",
       "EMI": "ई एम आई",
       "FD": "एफ डी",
       "NEFT": "एन ई एफ टी",
@@ -30,7 +30,7 @@
     "en-IN": {
       "AU Bank": "A U Bank",
       "AU": "A U",
-      "HaanJi": "Haan Jee",
+      "AUra": "Haan Jee",
       "EMI": "E M I",
       "FD": "F D",
       "NEFT": "N E F T",
@@ -57,7 +57,7 @@
     "mr-IN": {
       "AU Bank": "ए यू बँक",
       "AU": "ए यू",
-      "HaanJi": "हांजी",
+      "AUra": "हांजी",
       "EMI": "ई एम आय",
       "FD": "एफ डी",
       "NEFT": "एन ई एफ टी",
@@ -84,7 +84,7 @@
     "gu-IN": {
       "AU Bank": "એ યુ બેંક",
       "AU": "એ યુ",
-      "HaanJi": "હાંજી",
+      "AUra": "હાંજી",
       "EMI": "ઈ એમ આઈ",
       "FD": "એફ ડી",
       "NEFT": "એન ઈ એફ ટી",
