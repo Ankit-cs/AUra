@@ -51,7 +51,7 @@ LANGS: dict[str, Language] = {l.code: l for l in [
 
 # Spoken in the caller's own language by translating AUra's approved reply with Sarvam (Mayura) and voicing it
 # with Bulbul. These are exactly the languages Bulbul can speak that have no reviewed reply pack.
-SPOKEN_BY_TRANSLATION = {"pa", "bn", "or", "ta", "te", "kn", "ml"}
+SPOKEN_BY_TRANSLATION = {"pa", "bn", "or", "ta", "te", "kn", "ml", "as"}
 
 _BLOCKS = [  # (start, end, script)
     (0x0900, 0x097F, "devanagari"), (0x0980, 0x09FF, "bengali"), (0x0A00, 0x0A7F, "gurmukhi"),

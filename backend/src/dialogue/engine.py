@@ -24,7 +24,7 @@ from .llm_nlu import MIN_CONFIDENCE, QUEUEABLE, SLOTS, Context, Understanding, a
 from .nlu import Parse, card_pause, detect_language, frustration_score, parse, tx_filters
 from .speech import format_inr, spoken_amount, spoken_date, spoken_digits
 from aura.lang.digits import native_to_ascii, normalize_spoken_digits
-from aura.lang.registry import LANGS, SPOKEN_BY_TRANSLATION, reply_language
+from aura.lang.registry import LANGS, SPOKEN_BY_TRANSLATION, reply_language, script_of
 
 from .templates import DEPARTMENTS, PACKS, T, say, word
 
@@ -288,12 +288,21 @@ class CallEngine:
         return r
 
     def set_language(self, lang: str) -> Reply:
-        """Explicit mid-call language switch from the UI language selector."""
+        """Explicit mid-call language switch from the UI language selector, preserving call context."""
         if lang in LANGS:
             self._pinned_lang = lang
             self.caller_lang, self.lang = lang, reply_language(lang, PACKS)
             self._lang_noted = False
-        r = self._in_callers_language(self._r("greeting", "GREET"))
+        if self.awaiting == "otp":
+            r = self._in_callers_language(self._r("otp_sent", "VERIFY"))
+        elif self.awaiting == "auth":
+            r = self._in_callers_language(self._r("ask_verify", "VERIFY"))
+        elif self.awaiting == "confirm":
+            r = self._in_callers_language(self._r("confirm_unclear", "CONFIRM"))
+        elif self.history:
+            r = self._in_callers_language(self._r("anything_else_yes", "ANSWER"))
+        else:
+            r = self._in_callers_language(self._r("greeting", "GREET"))
         self._log_reply(r)
         return r
 

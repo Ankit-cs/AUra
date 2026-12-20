@@ -29,6 +29,7 @@ from aura.state import StateError, dump as dump_state, load as load_state
 from aura.voice.ambient_mixer import AmbientMixer
 from aura.voice.chunking import first_and_rest
 from aura.voice.echo import is_self_echo
+from aura.voice.edge_voice import EdgeTtsVoice
 from aura.voice.elevenlabs import build_voice
 from aura.voice.exotel import ExotelClient
 from aura.voice.piper_tts import PiperVoice
@@ -79,6 +80,7 @@ calls: dict[str, CallEngine] = {}
 voice = SarvamVoice()
 turn_voice = build_voice()
 piper = PiperVoice()
+edge_voice = EdgeTtsVoice()
 ambient_mixer = AmbientMixer()
 exotel = ExotelClient()
 call_langs: dict[str, str] = {}  # call_id -> caller language once the speech model has heard it
@@ -242,8 +244,8 @@ def health():
 
 
 @app.get("/api/demo/customers")
-def demo_customers(limit: int = 12):
-    """Demo picker only: who can 'call'. Shows masked data, plus the verification hint a real caller would know."""
+def demo_customers(limit: int = 20):
+    """Demo picker only: who can 'call'. Shows masked data, plus verified account/debit last-4 hints."""
     out = []
     for i, c in enumerate(list(rt.bank._customers.values())[:limit]):
         out.append({"index": i, "first_name": c["name"].split()[0], "mobile_masked": c["mobile"][:2] + "XXXXXX" + c["mobile"][-2:],
@@ -251,8 +253,7 @@ def demo_customers(limit: int = 12):
                     "has_credit_card": bool(c["credit_card"]), "debit_card_last4_hint": (c["debit_card"] or {}).get("last4")
                     or c["savings_accounts"][0]["account_number"][-4:],
                     "refs": [f"{a['account_type'].title()} account ··{a['account_number'][-4:]}" for a in c["savings_accounts"]]
-                    + ([f"Debit card ··{c['debit_card']['last4']}"] if c["debit_card"] else [])
-                    + ([f"Credit card ··{c['credit_card']['last4']}"] if c["credit_card"] else [])})
+                    + ([f"Debit card ··{c['debit_card']['last4']}"] if c["debit_card"] else [])})
     return out
 
 
@@ -317,10 +318,11 @@ def voice_status():
         "provider": turn_voice.primary.__class__.__name__.replace("Voice", "") if turn_voice.enabled else ("Piper" if piper.enabled else "Browser"),
         "elevenlabs_enabled": any(getattr(v, "name", "") == "elevenlabs" and v.enabled for v in getattr(turn_voice, "voices", [])),
         "piper_tts": piper.enabled,
+        "neural_tts": edge_voice.enabled,
         "streaming": streaming,
         "gemini_live": bool(os.environ.get("GEMINI_API_KEY")),
         "stt_model": turn_voice.stt_model,
-        "tts_model": turn_voice.tts_model if turn_voice.enabled else ("piper-onnx" if piper.enabled else "browser"),
+        "tts_model": turn_voice.tts_model if turn_voice.enabled else ("piper-onnx" if piper.enabled else ("edge-neural-tts" if edge_voice.enabled else "browser")),
         "speaker": turn_voice.speaker,
         "ambient_presets": ["none", "office", "call_center"],
         "fallback": "browser Web Speech API",
@@ -663,7 +665,7 @@ def metric(call_id: str, m: Metric, x_aura_state: str | None = Header(None)):
 
 @app.post("/api/tts")
 def tts_only(request: Request, body: Say, lang: str = "hinglish", ambient: str = "none"):
-    """Speak a reply with Sarvam TTS or zero-key offline Piper TTS fallback + optional ambient scene."""
+    """Speak a reply with Sarvam TTS, Piper ONNX TTS, or zero-key native Indian Edge Neural TTS."""
     _limit(request)
     if voice.enabled:
         try:
@@ -671,13 +673,20 @@ def tts_only(request: Request, body: Say, lang: str = "hinglish", ambient: str =
             b64 = ambient_mixer.mix_wav_b64(t.audio_b64, ambient) if t.codec == "wav" else t.audio_b64
             return {"audio_b64": b64, "audio_codec": t.codec, "ms": round(t.ms), "provider": "sarvam", "ambient": ambient}
         except SarvamError as err:
-            if not piper.enabled:
+            if not piper.enabled and not edge_voice.enabled:
                 raise HTTPException(502, str(err)) from err
     if piper.enabled:
         try:
             p = piper.synthesize(body.text, lang)
             b64 = ambient_mixer.mix_wav_b64(p.audio_b64, ambient)
             return {"audio_b64": b64, "audio_codec": p.codec, "ms": p.ms, "provider": "piper", "ambient": ambient}
+        except Exception as err:
+            if not edge_voice.enabled:
+                raise HTTPException(502, str(err)) from err
+    if edge_voice.enabled:
+        try:
+            e = edge_voice.synthesize(body.text, lang)
+            return {"audio_b64": e.audio_b64, "audio_codec": e.codec, "ms": e.ms, "provider": "edge-tts", "voice": e.voice, "ambient": ambient}
         except Exception as err:
             raise HTTPException(502, str(err)) from err
     raise HTTPException(503, "server voice not configured")
@@ -699,9 +708,13 @@ _INTRO_SCRIPTS = {
 
 @app.post("/api/voice/intro")
 def voice_intro(request: Request, body: IntroRequest):
-    """Return AUra's intro greeting with optional Gemini TTS or Sarvam TTS audio."""
+    """Return AUra's intro greeting with optional Gemini, Sarvam, Piper, or Edge Neural TTS audio."""
     lang = body.language.lower()
-    script = _INTRO_SCRIPTS.get(lang, _INTRO_SCRIPTS["en"])
+    script = _INTRO_SCRIPTS.get(lang)
+    if not script:
+        from aura.lang.translate import shared
+        t = shared()
+        script = (t.translate(_INTRO_SCRIPTS["en"], "en", lang) if t.enabled else None) or _INTRO_SCRIPTS["en"]
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if gemini_key:
         try:
@@ -732,7 +745,13 @@ def voice_intro(request: Request, body: IntroRequest):
         try:
             p = piper.synthesize(script, lang)
             b64 = ambient_mixer.mix_wav_b64(p.audio_b64, body.ambient)
-            return {"text": script, "audio_b64": b64, "audio_codec": p.codec, "provider": "piper"}
+            return {"text": script, "audio_codec": p.codec, "audio_b64": b64, "provider": "piper"}
+        except Exception:
+            pass
+    if edge_voice.enabled:
+        try:
+            e = edge_voice.synthesize(script, lang)
+            return {"text": script, "audio_b64": e.audio_b64, "audio_codec": e.codec, "provider": "edge-tts", "voice": e.voice}
         except Exception:
             pass
     return {"text": script, "audio_b64": None, "audio_codec": None, "provider": "browser"}
