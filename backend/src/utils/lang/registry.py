@@ -1,6 +1,6 @@
 """Languages AUra can hear, and which reviewed reply pack answers each one.
 
-Hearing is broad: Sarvam Saaras hears all 22 scheduled Indian languages and Indian English.
+Hearing is broad: Sarvam Saaras hears all 12 AU Bank languages and Indian English.
 Speaking is deliberately narrower: a language gets replies in its own words only when
 a complete, reviewed reply pack exists. Otherwise AUra answers from the nearest pack,
 says so once, and offers a colleague who speaks the caller's language.

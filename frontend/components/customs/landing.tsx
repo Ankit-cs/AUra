@@ -17,11 +17,11 @@ interface LandingStats {
 }
 
 const FALLBACK_LEDGER: TickerItem[] = [
-  { callId: "call_8b4e19", summary: "Debit card block · •••• 7742", status: "CONTAINED", language: "HI-EN", tier: 2, createdAtMs: Date.now() - 45000 },
-  { callId: "call_3a91c2", summary: "Savings balance & last 3 tx", status: "CONTAINED", language: "GU", tier: 1, createdAtMs: Date.now() - 120000 },
-  { callId: "call_7d20f4", summary: "Suspected UPI fraud report", status: "TRANSFERRED", language: "MR", tier: 2, createdAtMs: Date.now() - 210000 },
-  { callId: "call_1f66a8", summary: "FD premature closure rates", status: "CONTAINED", language: "EN", tier: 0, createdAtMs: Date.now() - 340000 },
-  { callId: "call_9c12e0", summary: "Unverified balance bypass", status: "REFUSED", language: "HI", tier: 0, createdAtMs: Date.now() - 480000 },
+  { callId: "call_8b4e19", summary: "Debit card block · •••• 7742", status: "CONTAINED", language: "HI-EN", tier: 2 },
+  { callId: "call_3a91c2", summary: "Savings balance & last 3 tx", status: "CONTAINED", language: "GU", tier: 1 },
+  { callId: "call_7d20f4", summary: "Suspected UPI fraud report", status: "TRANSFERRED", language: "MR", tier: 2 },
+  { callId: "call_1f66a8", summary: "FD premature closure rates", status: "CONTAINED", language: "EN", tier: 0 },
+  { callId: "call_9c12e0", summary: "Unverified balance bypass", status: "REFUSED", language: "HI", tier: 0 },
 ];
 
 const LANGUAGES = [

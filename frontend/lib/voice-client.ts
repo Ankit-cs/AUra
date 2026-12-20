@@ -6,9 +6,79 @@ export const LOCALE_BY_LANG: Record<string, string> = {
   hinglish: "hi-IN",
   gu: "gu-IN",
   mr: "mr-IN",
-  te: "te-IN",
   ta: "ta-IN",
+  te: "te-IN",
+  kn: "kn-IN",
+  ml: "ml-IN",
+  bn: "bn-IN",
+  pa: "pa-IN",
+  as: "as-IN",
+  or: "or-IN",
 };
+
+let _ambientCtx: AudioContext | null = null;
+let _ambientGain: GainNode | null = null;
+let _ambientSrc: AudioBufferSourceNode | null = null;
+
+export function setBrowserAmbient(preset: "none" | "office" | "call_center"): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (preset === "none") {
+      if (_ambientSrc) {
+        try {
+          _ambientSrc.stop();
+        } catch {
+          /* ignore */
+        }
+        _ambientSrc = null;
+      }
+      if (_ambientCtx) {
+        void _ambientCtx.close();
+        _ambientCtx = null;
+        _ambientGain = null;
+      }
+      return;
+    }
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    if (!_ambientCtx) _ambientCtx = new Ctx();
+    if (_ambientCtx.state === "suspended") void _ambientCtx.resume();
+    if (_ambientSrc) {
+      try {
+        _ambientSrc.stop();
+      } catch {
+        /* ignore */
+      }
+      _ambientSrc = null;
+    }
+    const sr = _ambientCtx.sampleRate;
+    const buf = _ambientCtx.createBuffer(1, sr * 2, sr);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < data.length; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.04 * white) / 1.04;
+      data[i] = last * 1.4;
+    }
+    const src = _ambientCtx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const filter = _ambientCtx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = preset === "call_center" ? 520 : 280;
+    filter.Q.value = 0.8;
+    const gain = _ambientCtx.createGain();
+    gain.gain.value = preset === "call_center" ? 0.045 : 0.025;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(_ambientCtx.destination);
+    src.start();
+    _ambientSrc = src;
+    _ambientGain = gain;
+  } catch {
+    /* ignore audio context restrictions */
+  }
+}
 
 export interface VoiceStatus {
   server_voice: boolean;
@@ -72,6 +142,8 @@ export async function fetchVoiceStatus(): Promise<VoiceStatus> {
   return { server_voice: false, streaming: false, fallback: "browser Web Speech API" };
 }
 
+let _serverTtsUnavailable = false;
+
 export async function playServerTts(
   text: string,
   lang = "hinglish",
@@ -79,6 +151,7 @@ export async function playServerTts(
   ambient = "none"
 ): Promise<HTMLAudioElement | null> {
   try {
+    if (_serverTtsUnavailable) throw new Error("tts unavailable");
     const res = await fetch(
       `/api/backend/api/tts?lang=${encodeURIComponent(lang)}&ambient=${encodeURIComponent(ambient)}`,
       {
@@ -87,6 +160,10 @@ export async function playServerTts(
         body: JSON.stringify({ text }),
       }
     );
+    if (res.status === 503) {
+      _serverTtsUnavailable = true;
+      throw new Error("tts unavailable");
+    }
     if (!res.ok) throw new Error("tts unavailable");
     const data = (await res.json()) as { audio_b64?: string; audio_codec?: string };
     if (!data.audio_b64) throw new Error("empty audio");
@@ -98,8 +175,17 @@ export async function playServerTts(
   } catch {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
+      window.speechSynthesis.resume();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = LOCALE_BY_LANG[lang] || "en-IN";
+      const targetLang = LOCALE_BY_LANG[lang] || "en-IN";
+      u.lang = targetLang;
+      const voices = window.speechSynthesis.getVoices();
+      const prefix = targetLang.split("-")[0].toLowerCase();
+      const match =
+        voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(prefix)) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith("en"));
+      if (match) u.voice = match;
       u.onend = () => onDone?.();
       window.speechSynthesis.speak(u);
     } else {

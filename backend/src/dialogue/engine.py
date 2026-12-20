@@ -237,6 +237,7 @@ class CallEngine:
     _wait_tries = 0
     _last_keys: list = []
     _selector = None
+    _pinned_lang: str | None = None
 
     def __init__(self, gate: PolicyGate, kb: KnowledgeBase, caller_mobile: str | None,
                  audit: Callable[[str, dict], None] | None = None, fallback=None, phraser: Phraser | None = None,
@@ -280,14 +281,24 @@ class CallEngine:
     # ================================================================= public API
     def greet(self, lang: str | None = None) -> Reply:
         if lang in LANGS:                  # the caller chose a language before calling: greet in it
+            self._pinned_lang = lang
             self.caller_lang, self.lang = lang, reply_language(lang, PACKS)
         r = self._in_callers_language(self._r("greeting", "GREET"))   # includes the recording notice
         self._log_reply(r)
         return r
 
+    def set_language(self, lang: str) -> Reply:
+        """Explicit mid-call language switch from the UI language selector."""
+        if lang in LANGS:
+            self._pinned_lang = lang
+            self.caller_lang, self.lang = lang, reply_language(lang, PACKS)
+            self._lang_noted = False
+        r = self._in_callers_language(self._r("greeting", "GREET"))
+        self._log_reply(r)
+        return r
+
     def handle(self, text: str, lang_hint: str | None = None) -> Reply:
-        """One caller turn. `lang_hint` is the speech model's language when it translated the
-        caller's words to English (languages without native understanding rules)."""
+        """One caller turn. `lang_hint` is the speech model's language or UI-selected language."""
         if self.ended:
             return self._r("goodbye", "CLOSE", end=True)
         self._turn_gate = []
@@ -300,15 +311,28 @@ class CallEngine:
         # The language model is the last resort: only when neither the rules nor the approved
         # knowledge base recognise the sentence (product questions never wait for it).
         p = self._ask_the_model(text, p)
-        caller = lang_hint if lang_hint in LANGS else p.lang
+        if lang_hint in LANGS:
+            self._pinned_lang = lang_hint
+            caller = lang_hint
+            # Only let a distinctly typed non-Latin script override a pinned Latin/English choice
+            if p.lang not in ("en", "hinglish") and script_of(text) != "latin":
+                caller = p.lang
+        else:
+            caller = p.lang
         # a turn that is only a number ("paanch paanch chhe aath", "4521") says nothing about language
         only_digits = not normalize_spoken_digits(native_to_ascii(text)).strip(" .,!?-0123456789")
         if only_digits:
             caller = self.caller_lang
-        elif len(text.split()) > 2 or caller not in ("en", "hinglish"):
-            # mirror the caller; very short Roman-script replies keep the current language
+        elif self._pinned_lang and caller == self._pinned_lang:
             self.caller_lang = caller
             self.lang = reply_language(caller, PACKS)
+        elif not self._pinned_lang and (len(text.split()) > 2 or caller not in ("en", "hinglish")):
+            # mirror the caller when no UI language is pinned
+            self.caller_lang = caller
+            self.lang = reply_language(caller, PACKS)
+        elif self._pinned_lang:
+            self.caller_lang = self._pinned_lang
+            self.lang = reply_language(self._pinned_lang, PACKS)
         clean = redact(text)
         self.history.append(("caller", clean))
         self.intents.append(p.intent)
@@ -494,7 +518,8 @@ class CallEngine:
         if self.awaiting == "csat":
             return self._finish(self._on_rating(digits))
         if self.awaiting != "otp":
-            return self._finish(self._r("not_understood", "CLARIFY"))
+            # Allow 4-digit account/debit card verification directly via DTMF keypad as well.
+            return self.handle(digits)
         d = self._gate("verify_otp_keypad", digits)
         if d.kind == "ALLOW":
             self.awaiting = None

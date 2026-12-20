@@ -22,6 +22,7 @@ import {
   StreetNoiseSimulator,
   fetchVoiceStatus,
   playServerTts,
+  setBrowserAmbient,
   type VoiceStatus,
 } from "@/lib/voice-client";
 import { VoiceWaveform } from "./voice-waveform";
@@ -35,6 +36,7 @@ interface DemoCustomer {
   has_loan: boolean;
   has_credit_card: boolean;
   debit_card_last4_hint: string;
+  refs?: string[];
 }
 
 interface TranscriptTurn {
@@ -119,37 +121,21 @@ export function Playground() {
   const geminiLiveRef = useRef<GeminiLiveClient | null>(null);
   const noiseSimRef = useRef<StreetNoiseSimulator | null>(null);
   const lastActivityRef = useRef<number>(Date.now());
+  const liveVoiceRef = useRef<boolean>(false);
   const pendingLangRef = useRef<{ lang: string; count: number }>({ lang: "en", count: 0 });
 
   useEffect(() => {
+    liveVoiceRef.current = liveVoiceOn;
+  }, [liveVoiceOn]);
+
+  useEffect(() => {
     void fetchVoiceStatus().then(setVoiceStatus);
-    const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
-  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
-
-  const callStageIndex = !callId
-    ? -1
-    : outcome === "escalated" || turns.some((t) => t.tag?.includes("HANDOFF") || t.text.toLowerCase().includes("escalat"))
-      ? 5
-      : turns.some((t) => t.role === "cbs")
-        ? 4
-        : awaiting === "consent"
-          ? 3
-          : awaiting === "otp" || awaiting === "last4" || tier >= 1
-            ? 2
-            : turns.length > 1
-              ? 1
-              : 0;
-
-  const gateDecisions = turns
-    .filter((t) => t.role === "gate" || t.role === "cbs" || t.tag?.includes("POLICY GATE"))
-    .slice()
-    .reverse();
-
-  return () => {
+    return () => {
       serverVoiceRef.current?.stop();
       streamVoiceRef.current?.stop();
       geminiLiveRef.current?.stop();
       noiseSimRef.current?.stop();
+      setBrowserAmbient("none");
     };
   }, []);
 
@@ -179,29 +165,7 @@ export function Playground() {
       inputRef.current?.focus();
     };
     window.addEventListener("keydown", onKey);
-    const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
-  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
-
-  const callStageIndex = !callId
-    ? -1
-    : outcome === "escalated" || turns.some((t) => t.tag?.includes("HANDOFF") || t.text.toLowerCase().includes("escalat"))
-      ? 5
-      : turns.some((t) => t.role === "cbs")
-        ? 4
-        : awaiting === "consent"
-          ? 3
-          : awaiting === "otp" || awaiting === "last4" || tier >= 1
-            ? 2
-            : turns.length > 1
-              ? 1
-              : 0;
-
-  const gateDecisions = turns
-    .filter((t) => t.role === "gate" || t.role === "cbs" || t.tag?.includes("POLICY GATE"))
-    .slice()
-    .reverse();
-
-  return () => window.removeEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   useEffect(() => {
@@ -210,8 +174,10 @@ export function Playground() {
   }, [turns, busy]);
 
   const appendTurn = useCallback((t: Omit<TranscriptTurn, "id" | "ts">) => {
-    lastActivityRef.current = Date.now();
-    setSilenceStage(0);
+    if (!t.tag?.startsWith("WATCHDOG")) {
+      lastActivityRef.current = Date.now();
+      setSilenceStage(0);
+    }
     setTurns((prev) => [...prev, { ...t, id: `${Date.now()}-${Math.random()}`, ts: Date.now() }]);
   }, []);
 
@@ -233,60 +199,42 @@ export function Playground() {
     }
   }, [activeLang]);
 
-  /* Tiered silence watchdog (6s / 14s / 22s) during an active call */
+  /* Tiered silence watchdog: generous 45s / 90s / 180s when typing, fast 6s / 14s / 22s when live mic is streaming */
   useEffect(() => {
     if (!callId || ended) return;
     const iv = setInterval(() => {
       if (busy) return;
+      const streaming = liveVoiceRef.current;
+      const t1 = streaming ? 6 : 45;
+      const t2 = streaming ? 14 : 90;
+      const t3 = streaming ? 22 : 180;
       const idleSec = (Date.now() - lastActivityRef.current) / 1000;
-      if (idleSec >= 22) {
+      if (idleSec >= t3) {
         setEnded(true);
         setOutcome("silence_timeout");
         appendTurn({
           role: "gate",
-          tag: "WATCHDOG · 22S",
+          tag: `WATCHDOG · ${t3}S`,
           status: "REFUSED",
-          text: "Call closed after 22s of caller silence.",
+          text: `Call closed after ${t3}s of caller silence.`,
         });
-      } else if (idleSec >= 14 && silenceStage < 2) {
+      } else if (idleSec >= t2 && silenceStage < 2) {
         setSilenceStage(2);
         appendTurn({
           role: "agent",
-          tag: "WATCHDOG · 14S",
-          text: "Still no audio detected — please speak your request or use the DTMF keypad.",
+          tag: `WATCHDOG · ${t2}S`,
+          text: "Still waiting — feel free to speak, type, or tap a quick prompt.",
         });
-      } else if (idleSec >= 6 && silenceStage < 1) {
+      } else if (idleSec >= t1 && silenceStage < 1) {
         setSilenceStage(1);
         appendTurn({
           role: "agent",
-          tag: "WATCHDOG · 6S",
-          text: "Are you still there? Feel free to speak or tap a quick prompt.",
+          tag: `WATCHDOG · ${t1}S`,
+          text: "Are you still there? Feel free to speak, type, or tap a quick prompt.",
         });
       }
     }, 1000);
-    const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
-  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
-
-  const callStageIndex = !callId
-    ? -1
-    : outcome === "escalated" || turns.some((t) => t.tag?.includes("HANDOFF") || t.text.toLowerCase().includes("escalat"))
-      ? 5
-      : turns.some((t) => t.role === "cbs")
-        ? 4
-        : awaiting === "consent"
-          ? 3
-          : awaiting === "otp" || awaiting === "last4" || tier >= 1
-            ? 2
-            : turns.length > 1
-              ? 1
-              : 0;
-
-  const gateDecisions = turns
-    .filter((t) => t.role === "gate" || t.role === "cbs" || t.tag?.includes("POLICY GATE"))
-    .slice()
-    .reverse();
-
-  return () => clearInterval(iv);
+    return () => clearInterval(iv);
   }, [callId, ended, busy, silenceStage, appendTurn]);
 
   const toggleNoise = () => {
@@ -553,14 +501,29 @@ export function Playground() {
     }
 
     try {
-      const res = await fetch(`/api/backend/api/calls/${activeCallId}/say`, {
+      let res = await fetch(`/api/backend/api/calls/${activeCallId}/say`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
           "x-aura-state": activeCallState,
         },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, lang: activeLang }),
       });
+      if (res.status === 409 || res.status === 404) {
+        const restarted = await startCall(selectedIdx, true);
+        if (restarted && restarted.st !== "local_sim") {
+          activeCallId = restarted.cid;
+          activeCallState = restarted.st;
+          res = await fetch(`/api/backend/api/calls/${activeCallId}/say`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-aura-state": activeCallState,
+            },
+            body: JSON.stringify({ text, lang: activeLang }),
+          });
+        }
+      }
       if (fillerTimer) clearTimeout(fillerTimer);
       if (!res.ok) throw new Error("say failed");
       const data = await res.json();
@@ -608,7 +571,7 @@ export function Playground() {
 
   const sendKeypad = async () => {
     const digits = keypadInput.replace(/\D/g, "");
-    if (digits.length < 4 || digits.length > 8 || busy || !callId || ended) return;
+    if (digits.length < 1 || digits.length > 8 || busy || !callId || ended) return;
     setBusy(true);
     setKeypadInput("");
     appendTurn({ role: "caller", tag: "DTMF", text: `Keypad: ${digits}` });
@@ -622,7 +585,7 @@ export function Playground() {
     }
 
     try {
-      const res = await fetch(`/api/backend/api/calls/${callId}/keypad`, {
+      let res = await fetch(`/api/backend/api/calls/${callId}/keypad`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -630,22 +593,84 @@ export function Playground() {
         },
         body: JSON.stringify({ digits }),
       });
+      if (res.status === 409 || res.status === 404) {
+        const restarted = await startCall(selectedIdx, true);
+        if (restarted && restarted.st !== "local_sim") {
+          res = await fetch(`/api/backend/api/calls/${restarted.cid}/keypad`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-aura-state": restarted.st,
+            },
+            body: JSON.stringify({ digits }),
+          });
+        }
+      }
       if (!res.ok) throw new Error("keypad failed");
       const data = await res.json();
       setCallState(data.state ?? callState);
       setTier(data.tier ?? tier);
       setAwaiting(data.awaiting ?? null);
+      setEnded(Boolean(data.ended));
+      setOutcome(data.outcome ?? null);
+      const replyText = data.text ?? "Keypad input processed.";
       appendTurn({
         role: "agent",
         tag: "AURA",
-        text: data.text ?? "Keypad input processed.",
+        text: replyText,
+        lang: data.lang ?? activeLang,
         tier: data.tier,
       });
-      void refreshSmsAndLedger(callId, data.state ?? callState);
+      if (speakReplies) {
+        void playServerTts(replyText, data.lang ?? activeLang, undefined, ambientPreset);
+      }
+      void refreshSmsAndLedger(data.call_id ?? callId, data.state ?? callState);
     } catch {
       runLocalSimTurn(digits, true);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleLanguageSelect = async (langCode: string) => {
+    setActiveLang(langCode);
+    if (!callId || ended) return;
+    if (backendMode === "LOCAL_SIM" || !callState || callState === "local_sim") {
+      appendTurn({
+        role: "gate",
+        tag: "LANGUAGE",
+        status: "ALLOW",
+        text: `Switched conversation language to ${langCode.toUpperCase()}.`,
+      });
+      return;
+    }
+    try {
+      const res = await fetch(`/api/backend/api/calls/${callId}/language`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-aura-state": callState,
+        },
+        body: JSON.stringify({ language: langCode }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCallState(data.state ?? callState);
+        if (data.text) {
+          appendTurn({
+            role: "agent",
+            tag: `AURA · ${(data.lang ?? langCode).toUpperCase()}`,
+            text: data.text,
+            lang: data.lang ?? langCode,
+            tier: data.tier ?? tier,
+          });
+          if (speakReplies) {
+            void playServerTts(data.text, data.lang ?? langCode, undefined, ambientPreset);
+          }
+        }
+      }
+    } catch {
+      /* ignore */
     }
   };
 
@@ -857,7 +882,15 @@ export function Playground() {
     const SpeechRec =
       (window as unknown as Record<string, unknown>).SpeechRecognition ||
       (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
-    if (!SpeechRec) return;
+    if (!SpeechRec) {
+      appendTurn({
+        role: "gate",
+        tag: "MIC UNAVAILABLE",
+        status: "REFUSED",
+        text: "Browser speech recognition is unavailable or blocked (try Chrome/Edge, or configure SARVAM_API_KEY in .env). You can type or tap a quick prompt anytime.",
+      });
+      return;
+    }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rec = new (SpeechRec as any)();
@@ -867,12 +900,27 @@ export function Playground() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     rec.onresult = (ev: any) => {
       const transcript = ev.results?.[0]?.[0]?.transcript;
-      if (transcript) setInput(transcript);
       setListening(false);
+      if (transcript) {
+        setInput("");
+        void sendSay(transcript);
+      }
     };
-    rec.onerror = () => setListening(false);
+    rec.onerror = (ev: { error?: string }) => {
+      setListening(false);
+      appendTurn({
+        role: "gate",
+        tag: "MIC ERROR",
+        status: "REFUSED",
+        text: `Microphone speech error (${ev?.error || "blocked"}). Chrome/Edge supports Web Speech best, or set SARVAM_API_KEY in .env for server STT.`,
+      });
+    };
     rec.onend = () => setListening(false);
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+    }
   };
 
   const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
@@ -939,15 +987,27 @@ export function Playground() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className="label-caps mr-1">synthetic caller</span>
-            {customers.map((c) => (
-              <GhostButton
-                key={c.index}
-                active={selectedIdx === c.index}
-                onClick={() => setSelectedIdx(c.index)}
-              >
-                {c.first_name} · {c.mobile_masked}
-              </GhostButton>
-            ))}
+            {customers.map((c) => {
+              const isSelected = selectedIdx === c.index;
+              return (
+                <button
+                  key={c.index}
+                  type="button"
+                  onClick={() => {
+                    setSelectedIdx(c.index);
+                    if (callId) void startCall(c.index);
+                  }}
+                  className={cn(
+                    "rounded-[4px] border px-2.5 py-1.5 font-mono text-[11.5px] transition-colors",
+                    isSelected
+                      ? "border-ink bg-ink font-medium text-paper"
+                      : "border-line2 bg-paper2 text-inksoft hover:border-ink/40 hover:text-ink"
+                  )}
+                >
+                  {c.first_name} · {c.mobile_masked}
+                </button>
+              );
+            })}
           </div>
           <InkButton onClick={() => void startCall(selectedIdx)} disabled={busy} arrow>
             {callId ? "New call" : "Dial AUra"}
@@ -966,12 +1026,28 @@ export function Playground() {
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px]">
-              <span className="rounded-[3px] border border-line2 bg-paper2 px-2.5 py-1 text-inksoft">
-                Account <strong className="ml-1 text-ink">{acctLast4}</strong>
-              </span>
-              <span className="rounded-[3px] border border-line2 bg-paper2 px-2.5 py-1 text-inksoft">
-                Debit card <strong className="ml-1 text-ink">{activeCustomer?.debit_card_last4_hint ?? "7742"}</strong>
-              </span>
+              {activeCustomer?.refs && activeCustomer.refs.length > 0 ? (
+                activeCustomer.refs.map((refStr) => {
+                  const [label, digits] = refStr.split("··");
+                  return (
+                    <span
+                      key={refStr}
+                      className="rounded-[3px] border border-line2 bg-paper2 px-2.5 py-1 text-inksoft"
+                    >
+                      {label?.trim()} <strong className="ml-1 text-ink">{digits ?? activeCustomer.debit_card_last4_hint}</strong>
+                    </span>
+                  );
+                })
+              ) : (
+                <>
+                  <span className="rounded-[3px] border border-line2 bg-paper2 px-2.5 py-1 text-inksoft">
+                    Account <strong className="ml-1 text-ink">{acctLast4}</strong>
+                  </span>
+                  <span className="rounded-[3px] border border-line2 bg-paper2 px-2.5 py-1 text-inksoft">
+                    Debit card <strong className="ml-1 text-ink">{activeCustomer?.debit_card_last4_hint ?? "7742"}</strong>
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -1000,7 +1076,7 @@ export function Playground() {
               <button
                 key={l.code}
                 type="button"
-                onClick={() => setActiveLang(l.code)}
+                onClick={() => void handleLanguageSelect(l.code)}
                 className={cn(
                   "rounded-[3px] border px-2.5 py-1 font-mono text-[11px] transition-colors",
                   activeLang === l.code
@@ -1019,7 +1095,10 @@ export function Playground() {
               <button
                 key={p}
                 type="button"
-                onClick={() => setAmbientPreset(p)}
+                onClick={() => {
+                  setAmbientPreset(p);
+                  setBrowserAmbient(p);
+                }}
                 className={cn(
                   "rounded-[3px] border px-2 py-1 font-mono text-[10.5px] uppercase transition-colors",
                   ambientPreset === p
@@ -1068,9 +1147,9 @@ export function Playground() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Left: Transcript & Composer */}
-        <div className="doc flex min-h-[520px] flex-col overflow-hidden">
+        <div className="doc flex h-[440px] flex-col overflow-hidden lg:sticky lg:top-20">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <div className="flex items-center gap-3">
               <DeskHead size={20} thinking={busy} className="text-ink" />
@@ -1088,7 +1167,7 @@ export function Playground() {
             {turns.length === 0 && (
               <div className="flex h-full flex-col items-center justify-center py-12 text-center">
                 <p className="text-[14px] text-inksoft">
-                  Select a synthetic AU Bank caller above and press <strong className="text-ink">Dial AU Bank</strong> to begin.
+                  Select a synthetic AU Bank caller above and press <strong className="text-ink">Dial AUra</strong> to begin.
                 </p>
                 <p className="mt-2 font-mono text-[11px] text-inksoft">
                   Press <Kbd>/</Kbd> anytime to focus the composer
@@ -1225,7 +1304,10 @@ export function Playground() {
               <input
                 ref={inputRef}
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  lastActivityRef.current = Date.now();
+                }}
                 disabled={ended || busy}
                 placeholder="Speak or type in 12 AU Bank languages (starts call automatically)…"
                 className="h-9 flex-1 rounded-[4px] border border-line2 bg-paper px-3 text-[13px] text-ink placeholder:text-inksoft focus:border-ink/40 focus:outline-none disabled:opacity-40"
@@ -1349,7 +1431,7 @@ export function Playground() {
             </div>
             <div className="mt-2.5 flex items-center justify-between font-mono text-[11.5px] text-inksoft">
               <span>digits: {keypadInput || "—"}</span>
-              <span>4–8 digits</span>
+              <span>last-4 / OTP (1–8)</span>
             </div>
           </div>
 

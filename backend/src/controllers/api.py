@@ -166,6 +166,11 @@ class StartCall(BaseModel):
 
 class Say(BaseModel):
     text: str = Field(..., max_length=500)
+    lang: str | None = None
+
+
+class SwitchLang(BaseModel):
+    language: str = Field(..., max_length=24)
 
 
 class Keypad(BaseModel):
@@ -268,7 +273,17 @@ def start_call(body: StartCall):
 def say(call_id: str, body: Say, x_aura_state: str | None = Header(None)):
     e = _call(call_id, x_aura_state)
     with call_lock(call_id):
-        return _reply(e, e.handle(body.text))
+        if body.lang:
+            call_langs[call_id] = body.lang
+        return _reply(e, e.handle(body.text, lang_hint=body.lang))
+
+
+@app.post("/api/calls/{call_id}/language")
+def switch_language(call_id: str, body: SwitchLang, x_aura_state: str | None = Header(None)):
+    e = _call(call_id, x_aura_state)
+    with call_lock(call_id):
+        call_langs[call_id] = body.language
+        return _reply(e, e.set_language(body.language))
 
 
 @app.post("/api/calls/{call_id}/keypad")
@@ -300,7 +315,7 @@ def voice_status():
     return {
         "server_voice": turn_voice.enabled or piper.enabled,
         "provider": turn_voice.primary.__class__.__name__.replace("Voice", "") if turn_voice.enabled else ("Piper" if piper.enabled else "Browser"),
-        "elevenlabs_enabled": any(v.name == "elevenlabs" and v.enabled for v in (turn_voice.primary, turn_voice.fallback) if v),
+        "elevenlabs_enabled": any(getattr(v, "name", "") == "elevenlabs" and v.enabled for v in getattr(turn_voice, "voices", [])),
         "piper_tts": piper.enabled,
         "streaming": streaming,
         "gemini_live": bool(os.environ.get("GEMINI_API_KEY")),
@@ -674,7 +689,7 @@ class IntroRequest(BaseModel):
 
 
 _INTRO_SCRIPTS = {
-    "en": "Namaste, welcome to AU Small Finance Bank! I'm AUra, your multilingual voice assistant. You can ask about balances, fixed deposits, or block a lost card in 22 Indian languages.",
+    "en": "Namaste, welcome to AU Small Finance Bank! I'm AUra, your multilingual voice assistant. You can ask about balances, fixed deposits, or block a lost card in 12 Indian languages.",
     "hi": "नमस्ते, एयू स्मॉल फाइनेंस बैंक में आपका स्वागत है! मैं AUra हूँ। आप अंग्रेज़ी, हिंदी, हिंग्लिश या किसी भी भारतीय भाषा में बात कर सकते हैं।",
     "hinglish": "Namaste, AU Small Finance Bank mein aapka swagat hai! Main AUra hoon. Aap English, Hindi, Hinglish ya apni regional language mein baat kar sakte hain.",
     "gu": "નમસ્તે, AU સ્મોલ ફાઇનાન્સ બેંકમાં આપનું સ્વાગત છે! હું AUra છું. તમે ગુજરાતી, હિન્દી કે અંગ્રેજીમાં વાત કરી શકો છો.",

@@ -488,7 +488,7 @@ export function LiveLedger({
               )}
             >
               <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", s.dot)} aria-hidden />
-              <span className="tnum w-[92px] shrink-0 font-mono text-[11px] text-inksoft">
+              <span suppressHydrationWarning className="tnum w-[92px] shrink-0 font-mono text-[11px] text-inksoft">
                 {it.createdAtMs
                   ? new Date(it.createdAtMs).toLocaleTimeString("en-IN", { hour12: false })
                   : monoId(it.callId, 11)}
