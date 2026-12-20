@@ -2,7 +2,7 @@
 
 Five scripted calls against the synthetic bank, once with the reviewed templates and once with the model
 rewriting the wording (`sarvam-105b-conversations`). Facts are filled by code; the output guard checks every
-rewrite. Written by `uv run haanji phrase-ab`. Judge which you would rather hear.
+rewrite. Written by `uv run aura phrase-ab`. Judge which you would rather hear.
 
 ## hinglish balance
 

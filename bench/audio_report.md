@@ -1,4 +1,4 @@
-# HaanJi-Bench: audio mode (phone-line audio with noise)
+# AUra-Bench: audio mode (phone-line audio with noise)
 
 Each line is spoken by a Sarvam stock voice as **8 kHz phone-band audio**, with white noise mixed in at
 20, 10 and 5 dB SNR, then heard by the same code as live calls and understood by the rules alone

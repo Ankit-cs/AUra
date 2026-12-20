@@ -1,8 +1,8 @@
 # Live whole-call scenarios (issue #70): a model plays the caller from a persona and a goal, a Sarvam stock voice that is
-# not HaanJi's speaks it as 8 kHz audio, the audio is heard by Sarvam speech-to-text, and HaanJi's reply is spoken and heard
+# not AUra's speaks it as 8 kHz audio, the audio is heard by Sarvam speech-to-text, and AUra's reply is spoken and heard
 # again to check the facts. Synthetic customers only. Written 15 December 2026 by an AI assistant before any live run.
 # Fields: caller_voice (a Sarvam speaker), persona, goal (what the caller wants, with the decisions they make),
-# customer (kind as in journeys.yaml), final (expected end state), must_say (facts HaanJi must say; {debit4} {credit4}),
+# customer (kind as in journeys.yaml), final (expected end state), must_say (facts AUra must say; {debit4} {credit4}),
 # max_turns. Keypad: the caller presses the one-time code on the keypad when asked; it never goes through speech.
 - id: L01-en-fd-rate
   lang: en
@@ -18,7 +18,7 @@
   caller_voice: amit_hi_conversational
   customer: no_credit
   persona: "A worried customer who speaks Hinglish (Hindi and English mixed), in short sentences."
-  goal: "Your debit card is lost. Ask HaanJi to block it permanently. When asked for the last four digits of your debit card, say {debit4}. When asked to confirm, say yes."
+  goal: "Your debit card is lost. Ask AUra to block it permanently. When asked for the last four digits of your debit card, say {debit4}. When asked to confirm, say yes."
   must_say: ["BLK-"]
   final: {debit_status: PERM_BLOCKED}
   max_turns: 10
@@ -36,7 +36,7 @@
   caller_voice: dev_en_conversational
   customer: any
   persona: "An impatient customer who speaks English."
-  goal: "Ask to talk to a human agent, and say yes if HaanJi offers to connect you."
+  goal: "Ask to talk to a human agent, and say yes if AUra offers to connect you."
   must_say: []
   final: {outcome: transferred}
   max_turns: 4

@@ -1,5 +1,5 @@
 {
-  "note": "Recorded by hand from live runs on 14 December 2026 with Groq openai/gpt-oss-120b (understanding, card selection). Not recomputed by `uv run haanji bench`; refresh with `uv run haanji bench --hybrid` and edit this file. Phrasing used Sarvam on synthetic data.",
+  "note": "Recorded by hand from live runs on 14 December 2026 with Groq openai/gpt-oss-120b (understanding, card selection). Not recomputed by `uv run aura bench`; refresh with `uv run aura bench --hybrid` and edit this file. Phrasing used Sarvam on synthetic data.",
   "sets": {
     "A": {"label": "Held-out A, 50 lines", "n": 50, "hybrid_correct": 50, "hybrid_wrong_actions": 0, "hybrid_wrong_intents": 0},
     "B": {"label": "Held-out B, 40 lines", "n": 40, "hybrid_correct": 35, "hybrid_wrong_actions": 0, "hybrid_wrong_intents": 1},

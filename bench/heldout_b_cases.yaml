@@ -1,5 +1,5 @@
 # HELD-OUT SET B. Written after the concept stage was built, and never used to tune rules.
-# Its score is the honest estimate of accuracy on phrasing HaanJi has not seen.
+# Its score is the honest estimate of accuracy on phrasing AUra has not seen.
 - {lang: en, kind: indirect, text: "i think i left my card at the restaurant last night", intent: block_card}
 - {lang: en, kind: indirect, text: "my purse got snatched on the bus", intent: block_card}
 - {lang: en, kind: misspelling, text: "plz blok my debit crd", intent: block_card}

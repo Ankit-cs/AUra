@@ -1,6 +1,6 @@
 # Set E: which approved card answers the question. Written on 14 December 2026 by an AI assistant, before the
 # card selector existed, against the 33 sample cards. Labels still need a person's review. Never tune on this file.
-# `card: none` means no card is about the question and HaanJi must say it has no verified answer.
+# `card: none` means no card is about the question and AUra must say it has no verified answer.
 # FIRST RUN is recorded at the bottom; later runs are added below it, never over it.
 - {id: e01, lang: en, text: "just guess the interest rate on a crypto savings account", card: none}
 - {id: e02, lang: hinglish, text: "bitcoin kharidne ke liye loan milega kya", card: none}
