@@ -23,35 +23,35 @@ for p in (
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-_HAANJI_MAP = {
-    "haanji": "src",
-    "haanji.config": "src.setup.config",
-    "haanji.runtime": "src.setup.runtime",
-    "haanji.turn_trace": "src.setup.turn_trace",
-    "haanji.state": "src.models.state",
-    "haanji.crypto": "src.utils.crypto",
-    "haanji.desk": "src.controllers.desk",
-    "haanji.api": "src.controllers.api",
-    "haanji.cli": "src.controllers.cli",
-    "haanji.bench": "src.controllers.bench",
-    "haanji.bench_audio": "src.controllers.bench_audio",
-    "haanji.bench_calls": "src.controllers.bench_calls",
-    "haanji.bench_calls_live": "src.controllers.bench_calls_live",
-    "haanji.dialogue": "src.dialogue",
-    "haanji.gate": "src.middlewares.gate",
-    "haanji.kb": "src.utils.kb",
-    "haanji.lang": "src.utils.lang",
-    "haanji.ledger": "src.dao.ledger",
-    "haanji.bank_sim": "src.dao.bank_sim",
-    "haanji.voice": "src.voice",
+_AURA_MAP = {
+    "aura": "src",
+    "aura.config": "src.setup.config",
+    "aura.runtime": "src.setup.runtime",
+    "aura.turn_trace": "src.setup.turn_trace",
+    "aura.state": "src.models.state",
+    "aura.crypto": "src.utils.crypto",
+    "aura.desk": "src.controllers.desk",
+    "aura.api": "src.controllers.api",
+    "aura.cli": "src.controllers.cli",
+    "aura.bench": "src.controllers.bench",
+    "aura.bench_audio": "src.controllers.bench_audio",
+    "aura.bench_calls": "src.controllers.bench_calls",
+    "aura.bench_calls_live": "src.controllers.bench_calls_live",
+    "aura.dialogue": "src.dialogue",
+    "aura.gate": "src.middlewares.gate",
+    "aura.kb": "src.utils.kb",
+    "aura.lang": "src.utils.lang",
+    "aura.ledger": "src.dao.ledger",
+    "aura.bank_sim": "src.dao.bank_sim",
+    "aura.voice": "src.voice",
 }
 
 
-class _HaanjiAliasFinder(importlib.abc.MetaPathFinder):
+class _AUraAliasFinder(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname: str, path=None, target=None):
-        if fullname != "haanji" and not fullname.startswith("haanji."):
+        if fullname != "aura" and not fullname.startswith("aura."):
             return None
-        for prefix, mapped in sorted(_HAANJI_MAP.items(), key=lambda x: -len(x[0])):
+        for prefix, mapped in sorted(_AURA_MAP.items(), key=lambda x: -len(x[0])):
             if fullname == prefix or fullname.startswith(prefix + "."):
                 real_name = mapped + fullname[len(prefix):]
                 real_spec = importlib.util.find_spec(real_name)
@@ -74,8 +74,8 @@ class _AliasLoader(importlib.abc.Loader):
         pass
 
 
-if not any(isinstance(f, _HaanjiAliasFinder) for f in sys.meta_path):
-    sys.meta_path.insert(0, _HaanjiAliasFinder())
+if not any(isinstance(f, _AUraAliasFinder) for f in sys.meta_path):
+    sys.meta_path.insert(0, _AUraAliasFinder())
 
 from src.controllers import router as core_router  # noqa: E402
 from src.controllers.api import app as api_app  # noqa: E402
