@@ -3,7 +3,7 @@ import sqlite3
 
 from fastapi.testclient import TestClient
 
-from haanji.ledger import CallLedger
+from aura.ledger import CallLedger
 
 KEY = bytes(range(32))
 
@@ -38,19 +38,19 @@ def test_moving_a_ciphertext_to_another_row_is_detected(tmp_path):
 
 
 def test_a_call_id_alone_cannot_read_a_record():
-    from haanji import api
+    from aura import api
     client = TestClient(api.app)
     a = client.post("/api/calls", json={"customer_index": 0}).json()
     b = client.post("/api/calls", json={"customer_index": 1}).json()
     assert client.get(f"/api/calls/{a['call_id']}/ledger").status_code == 401
     # another call's state does not open this call's record
-    assert client.get(f"/api/calls/{a['call_id']}/ledger", headers={"X-HaanJi-State": b["state"]}).status_code == 403
-    assert client.get(f"/api/calls/{a['call_id']}/ledger", headers={"X-HaanJi-State": a["state"]}).status_code == 200
+    assert client.get(f"/api/calls/{a['call_id']}/ledger", headers={"X-AUra-State": b["state"]}).status_code == 403
+    assert client.get(f"/api/calls/{a['call_id']}/ledger", headers={"X-AUra-State": a["state"]}).status_code == 200
 
 
 def test_analytics_can_be_restricted_to_staff(monkeypatch):
-    from haanji import api
+    from aura import api
     client = TestClient(api.app)
-    monkeypatch.setenv("HAANJI_ADMIN_TOKEN", "staff-only")
+    monkeypatch.setenv("AURA_ADMIN_TOKEN", "staff-only")
     assert client.get("/api/analytics").status_code == 401
     assert client.get("/api/analytics", headers={"X-Admin-Token": "staff-only"}).status_code == 200

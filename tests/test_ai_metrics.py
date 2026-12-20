@@ -2,7 +2,7 @@
 the dashboard's "AI usage and guardrails" panel shows."""
 import pytest
 
-from haanji.ledger.analytics import ai_usage, compute
+from aura.ledger.analytics import ai_usage, compute
 from test_contextual_understanding import FakeLlm, call as understanding_call
 from test_kb_select import FakeSelector, call as select_call, events as select_events
 from test_phrasing import BALANCE, Provider, turns as phrase_turns, verified_call
@@ -74,8 +74,8 @@ def test_no_model_means_empty_panel_not_a_crash():
 
 
 def test_the_dashboard_panel_renders_with_seeded_traffic(tmp_path):
-    from haanji.bench import simulate_traffic
-    from haanji.ledger import CallLedger
+    from aura.bench import simulate_traffic
+    from aura.ledger import CallLedger
     led = CallLedger(str(tmp_path / "l.sqlite"))
     simulate_traffic(led)
     a = compute(led.events())["ai"]

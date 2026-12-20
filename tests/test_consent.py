@@ -1,10 +1,10 @@
 import pytest
 
-from haanji.gate.consent import Answer, classify
+from aura.gate.consent import Answer, classify
 
 
 @pytest.mark.parametrize("text", [
-    "yes", "Yes please go ahead", "haan", "haan ji", "haanji kar do", "ji haan", "bilkul", "theek hai",
+    "yes", "Yes please go ahead", "haan", "haan ji", "aura kar do", "ji haan", "bilkul", "theek hai",
     "हाँ", "जी हाँ कर दीजिए", "ok confirm",
 ])
 def test_yes(text):

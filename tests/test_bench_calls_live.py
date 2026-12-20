@@ -1,7 +1,7 @@
 """#70 live mode: the harness is tested with fakes; the real Sarvam and model parts are not run here."""
 import re
 
-from haanji.bench_calls_live import END, facts, load, play, report, run_live, spoken_fact_check
+from aura.bench_calls_live import END, facts, load, play, report, run_live, spoken_fact_check
 
 
 class ScriptedCaller:
@@ -16,7 +16,7 @@ class ScriptedCaller:
 
 
 def passthrough():
-    """speak returns the text as 'audio'; hear returns it unchanged; HaanJi's voice is heard perfectly."""
+    """speak returns the text as 'audio'; hear returns it unchanged; AUra's voice is heard perfectly."""
     speak = lambda text, lang, voice: text.encode()                                   # noqa: E731
     hear = lambda wav, known: (wav.decode(), None, 120.0)                              # noqa: E731
     say_and_hear = lambda text, lang: (text, 50.0)                                     # noqa: E731
@@ -37,9 +37,9 @@ def test_a_live_call_with_perfect_hearing_passes_like_the_scripted_one():
 
 def test_a_block_card_call_uses_the_keypad_for_the_code_and_ends_in_the_right_state():
     sc = scenario("L02-hinglish-block-card")
-    from haanji.bench import _customer, _fill
-    from haanji.bank_sim import SimulatedCoreBanking
-    from haanji.bank_sim.synthetic import generate
+    from aura.bench import _customer, _fill
+    from aura.bank_sim import SimulatedCoreBanking
+    from aura.bank_sim.synthetic import generate
     d4 = _customer(SimulatedCoreBanking(generate()), "no_credit")["debit_card"]["last4"]
     caller = ScriptedCaller(["mera debit card kho gaya, permanent block karo", d4, "permanent", "haan ji kar do"])
     speak, hear, sah = passthrough()

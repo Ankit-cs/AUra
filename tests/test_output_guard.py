@@ -3,8 +3,8 @@ import random
 
 import pytest
 
-from haanji.dialogue.speech import number_words, spoken_amount
-from haanji.gate.output_guard import Verdict, check, record
+from aura.dialogue.speech import number_words, spoken_amount
+from aura.gate.output_guard import Verdict, check, record
 
 BAL_EN = "The account ending 4521 has a balance of ₹21,819, updated on 6 December 2026."
 BAL_HG = "Aapke account (aakhri ank 4521) mein ₹21,819 hain, 6 December 2026 tak."
@@ -139,7 +139,7 @@ def test_every_verdict_is_recorded_with_a_redacted_candidate():
 
 
 def test_the_bench_auditor_counts_rejections_by_reason():
-    from haanji.bench import guard_stats
+    from aura.bench import guard_stats
     led = Ledger()
     for text in ("Please tell me your OTP.", "Hello.", "You have ₹1 in 4521."):
         record(led, "c1", model="m", ms=1, verdict=check(text, [BAL_EN], "en"), candidate=text)

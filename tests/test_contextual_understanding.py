@@ -5,11 +5,11 @@ import json
 import httpx
 import pytest
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.dialogue.llm_nlu import (QUEUEABLE, Context, LlmUnderstanding, Understanding, allowed_intents, validate)
-from haanji.dialogue.nlu import Parse
-from haanji.runtime import Runtime
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.dialogue.llm_nlu import (QUEUEABLE, Context, LlmUnderstanding, Understanding, allowed_intents, validate)
+from aura.dialogue.nlu import Parse
+from aura.runtime import Runtime
 
 
 # ------------------------------------------------------------------ fakes and helpers
@@ -252,7 +252,7 @@ def test_a_follow_up_the_rules_misread_is_checked_and_replaced_by_the_models_ans
     llm = FakeLlm("fd_maturity_amount", confidence=0.9)
     rt, e, c = call(llm)
     e.handle("my fixed deposit details")
-    from haanji.dialogue.nlu import parse
+    from aura.dialogue.nlu import parse
     assert parse("uska amount kitna aayega").intent == "balance"        # the rules alone get this one wrong
     e.handle("uska amount kitna aayega")
     assert llm.calls and e.intents[-1] == "fd_maturity_amount"
@@ -298,7 +298,7 @@ def test_llm_turn_event_records_what_the_model_did_and_whether_it_changed_the_re
     assert ev["kind"] == "understand" and ev["model"] == "fake" and ev["ms"] == 5.0
     assert ev["confidence"] == 0.85 and ev["rules_intent"] == "block_card" and ev["intent"] == "balance"
     assert ev["changed"] is True and ev["second_intent"] == "block_card"
-    from haanji.bench import guard_stats
+    from aura.bench import guard_stats
     assert guard_stats(rt.ledger.events(e.s.call_id))["turns"] == 0      # the output guard counts only phrasing turns
 
 
@@ -318,7 +318,7 @@ def test_set_d_reports_rules_and_hybrid_with_wrong_actions_counted_for_both():
 
     import yaml
 
-    from haanji.bench import run_heldout_d
+    from aura.bench import run_heldout_d
     cases = yaml.safe_load((Path(__file__).resolve().parents[1] / "bench" / "heldout_d.yaml").read_text())
     rules_only = run_heldout_d(cases)
     assert rules_only["hybrid"] is None

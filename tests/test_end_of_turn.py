@@ -3,8 +3,8 @@ import asyncio
 
 import pytest
 
-from haanji.voice import turns
-from haanji.voice.turns import TurnModel, is_unfinished, load_smart_turn
+from aura.voice import turns
+from aura.voice.turns import TurnModel, is_unfinished, load_smart_turn
 from test_turns import make
 
 
@@ -95,15 +95,15 @@ def test_a_turn_model_can_hold_a_finished_looking_sentence():
 
 
 def test_smart_turn_is_off_by_default_and_refuses_an_unchecked_model(monkeypatch, tmp_path):
-    monkeypatch.delenv("HAANJI_SMART_TURN", raising=False)
+    monkeypatch.delenv("AURA_SMART_TURN", raising=False)
     assert load_smart_turn() is None
-    monkeypatch.setenv("HAANJI_SMART_TURN", "1")
+    monkeypatch.setenv("AURA_SMART_TURN", "1")
     with pytest.raises(RuntimeError):
         load_smart_turn()                                    # no URL and checksum named
     (tmp_path / "smart_turn.onnx").write_bytes(b"not the model")
-    monkeypatch.setenv("HAANJI_CACHE", str(tmp_path))
-    monkeypatch.setenv("HAANJI_SMART_TURN_URL", "https://x.test/m.onnx")
-    monkeypatch.setenv("HAANJI_SMART_TURN_SHA256", "0" * 64)
+    monkeypatch.setenv("AURA_CACHE", str(tmp_path))
+    monkeypatch.setenv("AURA_SMART_TURN_URL", "https://x.test/m.onnx")
+    monkeypatch.setenv("AURA_SMART_TURN_SHA256", "0" * 64)
     with pytest.raises(RuntimeError, match="checksum"):
         load_smart_turn()
     assert not (tmp_path / "smart_turn.onnx").exists()
@@ -120,9 +120,9 @@ def test_caller_audio_is_kept_only_with_a_model_and_capped_at_eight_seconds():
 
 
 def test_a_failing_smart_turn_load_means_no_model_not_a_failed_call(monkeypatch):
-    import haanji.api as api
+    import aura.api as api
     api._turn_model_cache.clear()
-    monkeypatch.setenv("HAANJI_SMART_TURN", "1")
-    monkeypatch.delenv("HAANJI_SMART_TURN_URL", raising=False)
+    monkeypatch.setenv("AURA_SMART_TURN", "1")
+    monkeypatch.delenv("AURA_SMART_TURN_URL", raising=False)
     assert api._turn_model() is None
     api._turn_model_cache.clear()

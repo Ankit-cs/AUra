@@ -6,8 +6,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from haanji.voice.normalize import speakable
-from haanji.voice.sarvam import SarvamError, SarvamVoice
+from aura.voice.normalize import speakable
+from aura.voice.sarvam import SarvamError, SarvamVoice
 
 ROOT = Path(__file__).resolve().parents[1]
 DICT = ROOT / "data/lang/pronunciations.json"
@@ -32,7 +32,7 @@ def test_it_covers_at_least_25_words_and_stays_inside_sarvams_limit_of_100():
 
 def test_every_language_covers_the_bank_name_and_the_words_callers_hear_most():
     for lang, block in doc().items():
-        for w in ("AU Bank", "HaanJi", "EMI", "FD", "UPI", "KYC", "NEFT", "IMPS", "RuPay", "OTP", "ATM"):
+        for w in ("AU Bank", "AUra", "EMI", "FD", "UPI", "KYC", "NEFT", "IMPS", "RuPay", "OTP", "ATM"):
             assert w in block, f"{lang} lacks {w}"
 
 
@@ -43,10 +43,10 @@ def test_regional_blocks_are_written_in_their_own_script():
     assert d["en-IN"]["AU Bank"] == "A U Bank"
 
 
-def test_every_acronym_in_what_haanji_says_in_english_has_an_entry():
+def test_every_acronym_in_what_aura_says_in_english_has_an_entry():
     """If a template or an approved card says 'IFSC' and the dictionary doesn't know it, TTS will say 'iffsk'."""
-    from haanji.dialogue import templates
-    from haanji.kb.store import KnowledgeBase, SAMPLE_KB
+    from aura.dialogue import templates
+    from aura.kb.store import KnowledgeBase, SAMPLE_KB
     texts = [v["en"] for v in templates.T.values()]
     for c in KnowledgeBase(SAMPLE_KB).cards:
         texts += [v for v in (c.get("say") or {}).values() if isinstance(v, str)]
@@ -119,7 +119,7 @@ def test_a_refused_upload_is_an_error_with_the_reason():
 
 
 def test_the_cli_prints_the_id_and_tells_you_which_variable_to_set(monkeypatch, capsys):
-    from haanji import cli
+    from aura import cli
     monkeypatch.setattr(SarvamVoice, "create_pronunciation_dictionary", lambda self, path: "p_xyz")
     monkeypatch.setenv("SARVAM_API_KEY", "secret-key-123")
     cli.main(["voice-dict"])
@@ -128,8 +128,8 @@ def test_the_cli_prints_the_id_and_tells_you_which_variable_to_set(monkeypatch, 
 
 
 def test_the_cli_refuses_clearly_without_a_key(monkeypatch):
-    from haanji import cli
-    monkeypatch.setenv("HAANJI_NO_DOTENV", "1")
+    from aura import cli
+    monkeypatch.setenv("AURA_NO_DOTENV", "1")
     monkeypatch.delenv("SARVAM_API_KEY", raising=False)
     with pytest.raises(SystemExit, match="SARVAM_API_KEY"):
         cli.main(["voice-dict"])
@@ -153,6 +153,6 @@ def test_other_words_and_numbers_are_left_alone(text):
 
 def test_the_pre_pass_does_not_change_what_is_shown_only_what_is_sent_to_speech(monkeypatch):
     monkeypatch.delenv("SARVAM_TTS_DICT_ID", raising=False)
-    from haanji.runtime import Runtime
+    from aura.runtime import Runtime
     r = Runtime.create().new_call(None).greet()
     assert "AU Bank" in r.text and "A U Bank" not in r.text

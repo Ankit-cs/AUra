@@ -1,13 +1,13 @@
 import pytest
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.dialogue.engine import CallEngine
-from haanji.dialogue.nlu import detect_language
-from haanji.dialogue.templates import PACKS
-from haanji.gate import PolicyGate
-from haanji.kb import KnowledgeBase
-from haanji.lang.registry import LANGS, from_sarvam, reply_language, stt_plan
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.dialogue.engine import CallEngine
+from aura.dialogue.nlu import detect_language
+from aura.dialogue.templates import PACKS
+from aura.gate import PolicyGate
+from aura.kb import KnowledgeBase
+from aura.lang.registry import LANGS, from_sarvam, reply_language, stt_plan
 
 
 @pytest.mark.parametrize("text,lang", [
@@ -62,7 +62,7 @@ def test_still_needs_verification_in_any_language():
 
 
 def test_translated_turns_are_logged_in_the_callers_language():
-    from haanji.ledger import CallLedger
+    from aura.ledger import CallLedger
     led = CallLedger(":memory:")
     bank = SimulatedCoreBanking(generate())
     c = next(iter(bank._customers.values()))

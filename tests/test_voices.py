@@ -4,7 +4,7 @@ import json
 
 import httpx
 
-from haanji.voice.sarvam import SPEAKERS, VOICES, SarvamVoice, voice_settings
+from aura.voice.sarvam import SPEAKERS, VOICES, SarvamVoice, voice_settings
 
 KNOWN_NOT_FEMALE = {"pa", "ta"}      # Sarvam lists no persona we could tell is female; see data/lang/voices.yaml
 

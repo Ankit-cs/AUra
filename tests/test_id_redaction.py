@@ -5,15 +5,15 @@ import random
 import httpx
 import pytest
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.dialogue.engine import CallEngine
-from haanji.dialogue.llm_nlu import LlmUnderstanding
-from haanji.dialogue.templates import say
-from haanji.gate import PolicyGate
-from haanji.gate.masking import id_kinds, redact, verhoeff_check_digit, verhoeff_valid
-from haanji.kb import KnowledgeBase
-from haanji.ledger.store import CallLedger
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.dialogue.engine import CallEngine
+from aura.dialogue.llm_nlu import LlmUnderstanding
+from aura.dialogue.templates import say
+from aura.gate import PolicyGate
+from aura.gate.masking import id_kinds, redact, verhoeff_check_digit, verhoeff_valid
+from aura.kb import KnowledgeBase
+from aura.ledger.store import CallLedger
 
 
 def aadhaar(prefix11: str = "23456789012") -> str:
@@ -199,7 +199,7 @@ RAW = [GOOD, "ABCDE1234F", "ABC1234567"]
 
 
 def test_id_not_needed_exists_in_every_language_and_never_asks_for_one():
-    from haanji.gate.masking import contains_secret_request
+    from aura.gate.masking import contains_secret_request
     for lang in ("en", "hinglish", "hi", "mr", "gu"):
         s = say("id_not_needed", lang)
         assert s and not contains_secret_request(s), lang
@@ -216,7 +216,7 @@ def test_a_caller_who_reads_out_an_id_is_told_it_is_not_needed(said):
 
 
 def test_the_id_is_never_taken_for_a_card_ending_while_the_caller_is_being_verified():
-    from haanji.runtime import Runtime
+    from aura.runtime import Runtime
     rt = Runtime.create(bank=SimulatedCoreBanking(generate()))
     c = next(c for c in rt.bank._customers.values() if not c["credit_card"])
     e = rt.new_call(c["mobile"])
@@ -265,7 +265,7 @@ def test_ledger_handoff_and_model_input_hold_only_placeholders():
 
 
 def test_the_analytics_panel_counts_ids_shared():
-    from haanji.ledger.analytics import compute
+    from aura.ledger.analytics import compute
     ledger = CallLedger(":memory:")
     e, _ = engine(ledger=ledger)
     e.greet()

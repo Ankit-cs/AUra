@@ -1,6 +1,6 @@
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.runtime import Runtime
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.runtime import Runtime
 
 
 def _to_mode_question():

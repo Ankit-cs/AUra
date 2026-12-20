@@ -1,7 +1,7 @@
 import pytest
 
-from haanji.dialogue.concepts import concepts_in, infer
-from haanji.dialogue.nlu import parse
+from aura.dialogue.concepts import concepts_in, infer
+from aura.dialogue.nlu import parse
 
 
 @pytest.mark.parametrize("text,intent", [

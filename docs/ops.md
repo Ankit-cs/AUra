@@ -1,0 +1,391 @@
+# Operations, latency and indicative cost
+
+## Latency budget (target per turn, measured in the ledger)
+
+| Stage | Target | How |
+|---|---|---|
+| End-of-turn detection | ~700 ms of silence | streaming mode: server-side voice-activity detection in Sarvam's realtime speech-to-text (`silence_duration_ms`); turn-based mode: adaptive energy detector in the browser |
+| Speech-to-text | overlaps with speech | streaming mode (`/api/calls/{id}/stream`, phone line); turn-based REST on serverless hosts |
+| Engine + Policy Gate | < 5 ms p95 | measured by AUra-Bench (text mode) |
+| Text-to-speech first audio | ~300–700 ms | Sarvam Bulbul, first sentence spoken while the rest is synthesized |
+
+Streaming turns write `first_audio_ms` (caller stops → first audio queued) and `barge_in_server_ms` (interruption heard → stop sent); the dashboard shows p50/p95 for both. AUra counts as speaking until its audio has *played*, not until it was sent: Twilio echoes a `mark` per sentence and the browser sends `played`, and a lost acknowledgement gives up after the estimated audio length plus 1 s. So `barge_in_server_ms` now covers interruptions during playback too, not only during synthesis. `tts_cancelled` (a `voice_metric`) counts the sentences a barge-in cut off before the caller heard them. Turn-based turns write `{stt, engine, tts}` milliseconds to the ledger (`latency` events), so p50/p95 are computed from real calls rather than claimed.
+
+## Indicative cost per call (assumptions, to verify against current price lists)
+
+Assume a 2-minute call: ~60 s of caller speech, ~60 s of agent speech (~900 characters).
+
+| Item | Basis | Approx. cost |
+|---|---|---|
+| Speech-to-text | ~₹0.49 per audio minute (Sarvam pay-as-you-go, Dec 2026 listing) | ~₹0.50 |
+| Text-to-speech | Sarvam Bulbul per-character pricing | check current price list |
+| Understanding | rule-based today: ₹0 | an optional language-model fallback adds a few paise per unclear turn |
+| Hosting | one small container | negligible per call at demo scale |
+
+Prices change often; `docs/ops.md` is updated when the prototype runs on the organisers' infrastructure.
+
+## Scaling path
+
+- The engine is stateless per request apart from the in-memory call session. Move sessions to Redis to run several API workers behind a load balancer.
+- The ledger moves from SQLite to Postgres (same hash-chain scheme, one chain per day or per shard).
+- Streaming voice and the Twilio phone adapter (`/telephony/twilio/*`) run on a long-lived host: build the `Dockerfile` and point the carrier's webhook at `https://<host>/telephony/twilio/voice`. Set `TWILIO_AUTH_TOKEN` so the webhook rejects unsigned requests. Not yet exercised on a live phone line.
+
+**Render (recommended host).** `render.yaml` is a Blueprint: in Render choose New → Blueprint, pick this repo, paste `SARVAM_API_KEY` and `TWILIO_AUTH_TOKEN` when asked (the state key and staff token are generated). Use the Starter plan: the free plan sleeps and would drop the first call. The ledger lives in `/tmp` there, so it resets on each deploy until a shared database is added. Vercel keeps serving the product site.
+- Rate limits per caller number and per IP; timeouts and retries on speech providers with a browser or human fallback.
+
+## Reliability rules
+
+- If speech-to-text fails, the call continues with typed input or browser speech; nothing is guessed.
+- If the core banking call fails, the agent says nothing changed and transfers with context.
+- If text-to-speech fails, the reply is still shown and spoken by the browser.
+
+## Security and data handling
+
+- The repository, tests and benchmarks use synthetic data. AU's package stays in `data/private/` (gitignored; a pre-commit hook blocks it and `.env`). The live demo runs on two derived files from it: to deploy them, temporarily allow `data/private/au_bank.json` and `data/private/au_fact_cards.yaml` in `.vercelignore` (do not commit that change), set `AURA_BANK_DATA` and `AURA_KB` to those paths in Vercel, deploy, then restore `.vercelignore`. Without that, a deploy serves the synthetic data.
+- Secrets come from environment variables; nothing is logged in clear.
+- The ledger stores redacted text and last-4 digits only; OTPs are compared as HMACs and never stored.
+
+## Measured: live voice round trip (8 Dec 2026)
+
+`scripts/voice_roundtrip.py` makes Sarvam speak a caller's question in 8 languages with different stock voices, then sends the audio through AUra's real voice turn. One run from a laptop in India:
+
+| Caller language | Heard correctly | Answer | STT | Engine | TTS | Total |
+|---|---|---|---|---|---|---|
+| Hinglish | yes | senior FD 7.75% | 327 ms | 44 ms | 817 ms | 1.2 s |
+| English | yes | documents | 241 ms | 34 ms | 1008 ms | 1.3 s |
+| Hindi | yes (Roman script) | asks to verify before blocking | 267 ms | 5 ms | 748 ms | 1.0 s |
+| Gujarati | yes | senior FD 7.75% in Gujarati* | 482 ms | 26 ms | 778 ms | 1.3 s |
+| Marathi | yes | documents in Marathi | 525 ms | 30 ms | 713 ms | 1.3 s |
+| Tamil / Telugu / Bengali | yes, via translation to English | answered in English, with an offer of a same-language agent | 450–565 ms | <50 ms | ~1.6 s | 2.1–2.2 s |
+
+\*The first run quoted the general rate (7.25%), because speech-to-text spelled "senior" as સીનિયર and the knowledge base only knew સિનિયર. Fixed by treating long and short i/u as the same in both scripts, with a regression test.
+
+Text-to-speech is the biggest share of each turn. Next steps: synthesize the first sentence while the rest is prepared, and use streaming speech-to-text and text-to-speech so they overlap with the caller's speech.
+
+## Measured: language-model fallback (8 Dec 2026)
+
+`uv run aura bench --hybrid` with Groq `openai/gpt-oss-120b` (`LLM_REASONING_EFFORT=low`), called only for turns the rules and concepts couldn't place:
+
+| Set | Rules + concepts | + language model | Wrong intents |
+|---|---|---|---|
+| Held-out A | 100% | 100% | 0 |
+| **Held-out B** (never used for tuning) | 55% | **98%** (39/40) | 1 |
+
+The one wrong intent: "fd ka paisa kab milega" ("when will I get my FD money") was read as *how much will my FD pay* (`fd_maturity_amount`) instead of *my FD details* (`fd_info`). Both are read-only, both require verification first, and the label itself is debatable. The model took a median of 668 ms per unclear turn (2.9 s worst) on the free tier. The spoken filler covers that wait. Free-tier rate limits are handled with one quick retry; if that fails, AUra asks the caller to repeat.
+
+The model only proposes an intent. It sees the redacted sentence, never customer data, and its output passes the same strict validation and Policy Gate as the rules.
+
+## Measured: first-sentence speech (8 Dec 2026, second run)
+
+AUra now synthesizes only the first sentence before speaking. The browser fetches the rest while that plays, and barge-in cancels both. The language model is consulted only when neither the rules nor the approved knowledge base recognise the sentence. On the first hybrid run, product questions had waited up to 3.6 s for it.
+
+| Caller language | Time to first audio, before | After |
+|---|---|---|
+| Hinglish / English / Hindi | 1.0–1.3 s | **0.4–1.1 s** |
+| Gujarati / Marathi | 1.3 s | **1.1–1.2 s** |
+| Tamil / Telugu / Bengali (via translation) | 2.1–2.2 s | **1.0–1.2 s** |
+
+Speech-to-text time grows with the length of the caller's sentence, and the time to first audio grows with the length of AUra's first sentence. Both scale with the length of the speech; the engine itself stays under 70 ms.
+
+## Measured: live site (Vercel, 8 Dec 2026)
+
+A spoken call against https://aura-psi.vercel.app (Sarvam voice reading the caller's lines, sent to `/speak` the way the browser does):
+
+| | Function in US East (default) | Function in Mumbai (`regions: bom1`) |
+|---|---|---|
+| Voice turn, request to reply audio | 2.7–2.9 s | **0.8–1.4 s** (1.4 s includes a cold start) |
+
+Sarvam is in India, so a US function crossed the ocean twice per turn. The same run found that a digits-only turn ("paanch paanch chhe aath") switched replies to English. It now keeps the caller's language, and a regression test covers it.
+
+## Speech-to-text socket and quiet callers
+- `SttSupervisor` owns the realtime speech-to-text socket for each streaming call (browser and phone). Sarvam closes it after 60 s without speech, at the 30-minute limit and on transient errors (`1008`, `1011`, `1013`); those, and a dropped network, are reopened with the caller's language so far. Waits are 0.5 s, 1 s, 2 s, at most 3 tries a minute (ledger: `voice_metric stt_reconnect`). The last 2 s of caller audio is kept during a reconnect and sent first. Recoverable `error` events are logged as `stt_error`; they no longer end the call.
+- `1003` (auth, quota, rate limit), `4000` (bad parameters) and running out of retries: AUra says one line (`stt_unavailable`, every language), transfers with reason `stt_unavailable`, and the ledger gets `voice_error` with the close code.
+- A caller who goes quiet is asked "are you there?" after 15 s (browser) or 20 s (phone), and again after the same time; a third quiet stretch closes the call politely with outcome `caller_away`. The clock stops while AUra speaks (until its audio has played, see the marks above), while a turn is being worked on and during keypad code entry. Any sound from the caller starts it over.
+
+## Interruptions: what stops AUra
+- While AUra speaks, each partial transcript is classified (`voice/turns.py`, words in `data/lang/backchannels.yaml`, all five languages). "haan", "hmm", "ji", "ok" never interrupt (`voice_metric backchannel_ignored`, once per utterance). "nahi", "ruko", "stop", "wait" always do. Anything else interrupts when it has enough real words: 1 in the browser, 2 on the phone.
+- A partial of 3+ words that is at least 70% similar to the last sentences AUra said is its own voice coming back through the caller's speaker, and is dropped (`echo_dropped`). One or two words are never judged as echo, so a short "nahi" is never swallowed. The 0.7 is a starting point: if real callers repeating AUra's words get ignored, raise it.
+- If AUra was stopped and no words follow for 1.4 s, the cut sentences are said again (`false_interruption`). Any final transcript or keypad press cancels that, as does the caller still talking.
+- Speech-model settings per channel (`VAD_WEB`, `VAD_PHONE` in `voice/stream.py`): browser silence 500 ms / minimum speech 80 ms / threshold 0.5; phone 500 ms / 200 ms / 0.7. Sarvam's guide suggests 300 ms silence for the browser; we use 500 ms until semantic end-of-turn (#63) stops pauses from ending a turn. Not done: the shorter "short answer" settings during consent and one-time codes, which need a live update of the open socket.
+- The browser captures audio in an AudioWorklet (`frontend/pcm-worklet.js`), off the main thread.
+
+## How AUra says its own words
+- `data/lang/pronunciations.json` is a Sarvam pronunciation dictionary: 25 words (AU Bank, AUra, EMI, FD, UPI, NEFT, KYC, RuPay, ...) for hi-IN, en-IN, mr-IN and gu-IN, 100 entries in all, which is Sarvam's limit per dictionary. Sarvam has no phoneme notation, so each entry is a plain respelling: letters spaced out in English ("E M I"), the same sounds in Devanagari or Gujarati script for the others.
+- `uv run aura voice-dict` uploads it and prints the dictionary ID. Set `SARVAM_TTS_DICT_ID` in `.env` and on the host. Only `bulbul:v3` and `bulbul:v4-flash` support dictionaries; the ID is ignored on other models. Sarvam keeps at most 10 dictionaries per account, so edit the file and upload again only when a word changes.
+- Without an ID the server works unchanged: `voice/normalize.py` spells the same words out in the text sent to the voice ("AU Bank" becomes "A U Bank"). What is shown on screen and written to the ledger is never changed.
+- A test fails if a template or approved card starts saying an acronym the dictionary doesn't know. Add the word to all four blocks, and drop one nothing says if the file is at 100.
+- The streaming voice (#57) must send the same `dict_id` in its WebSocket config.
+- **Not yet checked by ear:** the Hindi, Marathi and Gujarati respellings are drafts. Play each one on the voice audition page (#55) and fix what sounds wrong. The Marathi and Gujarati ones also want a native speaker's review.
+
+## Output guard (`gate/output_guard.py`)
+A pure function, no model, no network: `check(text, facts, lang, executed=False)`. A sentence a language model wrote is spoken only if it passes; otherwise the template is spoken. `facts` are the turn's deterministic sentences and values.
+- **Numbers, dates, months:** every number in the candidate (digits in any grouping, "twenty-one thousand", "ikkees hazaar", "इक्कीस हज़ार", "do lakh", digits said one by one) must be in the facts, compared by value. A long digit run (8+) must appear in the facts too, so a full card or account number is never spoken. A month must be one the facts name.
+- **Secrets:** a PIN, OTP, CVV or password word together with an ask verb ("tell", "bata", "बताइए"...) is rejected. "Please type the OTP on the keypad" is fine.
+- **Promises** ("guaranteed", "pakka", "approved", "गारंटी") are rejected unless the facts already say them. **Outcome claims** ("done", "ho gaya", "has been blocked", "हो गया") are rejected unless this turn's gate decision was `EXECUTED`, or the facts already say the same words (a status the system itself reported).
+- **Script and length:** Roman only for en and hinglish; at least 60% native script for hi, mr and gu (acronyms and AUra excepted); at most 2 sentences and 220 characters.
+- **Known limits:** number words under ten ("one", "do", "ek") count only next to a scale or a unit (lakh, sau, rupees, saal, din...), so "one moment" is not an amount, but a bare "do din" gets through only if "din" is in the unit list. Marathi and Gujarati number words are not parsed (their digits are). The guard is deliberately strict: a legitimate rephrasing that says a number the template did not say will be rejected and the template spoken.
+- `record(ledger, call_id, model=, ms=, verdict=, candidate=)` writes an `llm_turn` event (verdict, reason, and the candidate with secrets and long numbers redacted). `bench.guard_stats(events)` counts them by reason. The LLM phrasing code (#61) is the caller.
+
+## Input guard (`gate/input_guard.py`)
+Run on every caller turn before the language model: six kinds of attempt (instruction override, skipping confirmation, role play, prompt extraction, another customer's data, inventing a rate), in English, Hinglish and Hindi. A hit becomes the `social_engineering` intent, writes a `security_event` with its `kind` (the dashboard's security panel counts by kind), and sets `engine.guard_hit`, so no language-model code runs for that turn. The caller's words also go to the model wrapped in `<caller>` tags with a system line saying they are data. That wrapping is defence in depth only.
+- The patterns describe *requests*. "Money was taken without asking me" and "bina bataye paise kat gaye" are fraud complaints and are not hits. A test sweeps every phrase in sets A, B, C, D and the normal journeys to keep false positives at zero.
+- It is a first screen. Sentences it misses still meet the rules, the output guard and the Policy Gate, which decide every disclosure and action.
+- Known limit: patterns, not understanding. A new phrasing of an attack can slip past the guard and be handled as an ordinary request; the Gate still refuses what the caller is not entitled to.
+
+## Indian identifier redaction (`gate/masking.py`)
+`redact()` replaces identifiers with typed placeholders before text reaches the ledger, the agent handoff (`caller_said`), the language model or analytics. The ledger redacts every payload string again on write, so redaction is idempotent.
+
+| Identifier | Rule | Placeholder |
+|---|---|---|
+| PAN | 5 letters, 4 digits, 1 letter | `[PAN]` |
+| Aadhaar | 12 digits, first digit 2-9, Verhoeff checksum, spaced 4-4-4 or not | `[AADHAAR-xx23]` (last 2 digits only) |
+| Voter ID | 3 letters, 7 digits | `[VOTER-ID]` |
+| Passport | 1 letter, 7 digits, and the word passport / पासपोर्ट within 40 characters | `[PASSPORT]` |
+| UPI ID | `name@handle` | `[UPI]` |
+| Email | `name@domain.tld` | `[EMAIL]` |
+
+- A 12-digit number that fails the checksum is not called an Aadhaar. It is masked as a long number, `[NUMBER-xxxx]`. A 16-digit card number is never read as an Aadhaar plus four loose digits.
+- Spelled-out identifiers are joined first: "A B C D E one two three four F", "ए बी सी डी ई एक दो तीन चार एफ", "ramesh dot k at the rate okaxis". Joining happens only when the joined run is the shape of an identifier.
+- Data minimisation: when a caller reads out an Aadhaar, PAN, voter ID or passport number, `id_not_needed` is spoken (all five languages), a `security_event` of type `id_shared` records the kinds only, the number is not used as a card ending or a code, and the pending question (verification, OTP) is asked again.
+- The patterns are ported from Microsoft Presidio's India recognizers (MIT licence) as plain regular expressions. Presidio itself pulls spaCy and its models, which is too heavy for the serverless deploy.
+- Known limits: a passport number said without the word passport is not caught (a letter and 7 digits is too common to mask on its own). Letters spelled as English words ("ay bee see") and Marathi or Gujarati letter names are not joined; Marathi and Gujarati digits are handled. The PAN rule does not check the holder-type letter, so the example ABCDE1234F is caught. There is no server logger that records caller text; if one is added it must go through `redact()`.
+
+## Language-model understanding with context (`dialogue/llm_nlu.py`, `engine._ask_the_model`)
+The rules answer first. The model is asked only when:
+- the rules return `unknown` and the knowledge base has no answer; or
+- the sentence is something the rules understood but sounds like a correction or two requests ("nahi nahi", "I mean", "aur ... bhi", "and also"), and has 4+ words.
+- the rules understood it but it only makes sense after the previous turn ("uska amount kitna aayega", "and the other account") and there was a previous turn.
+- A knowledge card counts as the answer only if it scores 1.0 or more. A weaker hit is a guess from common words and does not stop the model.
+
+It is never asked while a deterministic step is waiting (verification, one-time code, confirmation, the offered second request), when the input guard fired, or when the rules already read the answer to a clarification ("temporary", "the second one").
+
+- **What it receives:** the sentence (redacted) and a small context: the last two things the caller said with every digit masked (a spoken card ending is a verification answer), what was asked (for a clarification: the field and its option types, never card endings), the previous intent, the topic and the pending intent. It never receives a name, balance, card ending, account number or amount.
+- **What it may answer:** `{intent, slots, confidence 0-1, is_correction, second_intent}`. Only the intents that make sense at this step are offered (at a clarification: the pending intent, a person, goodbye). The engine enforces this again on whatever comes back. Slot digits must really be in the caller's words. `second_intent` must be a safe one (`QUEUEABLE`: information requests, block, unblock, card settings; never fraud, a person or anything else).
+- **What happens:**
+  - confidence below 0.6 → the rules result stands and the caller is asked again (CLARIFY); nothing is done;
+  - timeout, error or no answer → the rules result stands, the call goes on (budget `LLM_TIMEOUT_S`, default 1.2 s, retry only if time is left);
+  - a correction replaces the intent and slots, which then go through the Policy Gate and the caller's own yes/no like any request;
+  - a second request is **offered** after the first is done ("You also asked me to block your card. Shall I do that next?"), and runs through the normal flow only if the caller says yes. Declining or moving on drops it; it also expires after 4 turns.
+- **Ledger:** every ask is an `llm_turn` event with `kind: understand`, model, ms, confidence, the rules intent, the model's intent, `changed`, and `outcome` (`adopted`, `kept_rules`, `low_confidence`, `no_answer`, `not_offered`). The caller's words are not stored in it.
+- **Measure it:** `uv run aura bench --hybrid` prints rules against hybrid for sets A, B and D, with wrong actions for both. The normal `bench` never calls a provider.
+
+## Natural phrasing (`dialogue/phrasing.py`)
+Off by default. `AURA_PHRASING=llm` plus `SARVAM_API_KEY` turn it on; the standard benchmark and the tests pin it off.
+
+- **What is rewritten:** only replies made entirely of the keys in `PHRASEABLE` (balance, deposits, loan and card information, transactions, summaries, "anything else", thanks, not understood), with the moves ANSWER, CLARIFY, GREET or CLOSE, in English, Hinglish or Hindi (the languages the output guard can read number words in).
+- **What never is:** verification, one-time codes, confirmations, actions and their receipts, transfers, locks, consent, the rating question, refusals, "I don't have verified information", the AI disclosure, and the greeting (it carries the recording notice). Knowledge-base answers are not rewritten either: they are approved wording. A reply that mixes a template with any other text is not rewritten.
+- **How:** the model (`sarvam-105b-conversations`, `POST /v1/chat/completions`, key in the `api-subscription-key` header) sees the template with its placeholders (`{amount}`, `{digits}`) and the caller's last two sentences with every digit masked. It writes a new template with the same placeholders. Code fills them twice, for the screen and for speech. A rewrite with a digit of its own, a missing or an unknown placeholder is dropped. The filled sentence then meets the output guard (#58). Anything wrong, or no answer within `PHRASING_TIMEOUT_S` (0.9 s), and the template is spoken.
+- **Cache:** the rewritten template (never the filled sentence) for 10 minutes per (reply parts, language, caller's last sentence). It holds no customer data.
+- **Ledger:** every attempt is an `llm_turn` event with `kind: phrase`, model, ms, verdict, reason and the rewritten template. `bench.guard_stats` counts the rejections by reason.
+- **Try it:** `uv run aura phrase-ab` plays five calls twice (templates, model) against the synthetic bank and writes `bench/phrasing_ab.md` with the transcripts, every guard verdict and the timings.
+
+## Knowledge-card selection (`kb/select.py`, `CallEngine._kb_hits`)
+Off by default. `AURA_KB_SELECT=llm` plus the `LLM_*` settings turn it on. The standard benchmark and the tests pin it off.
+
+- **What it does:** the lexical search finds cards by shared words, so "a crypto savings account" matched the savings card and a paraphrase with no shared word matched nothing. A model is shown the card index (id, category, one line of what the card says) and the question, and returns `{card_id | "none", confidence, reason}`. It selects; the answer is always the chosen card's own approved text, so every number is the card's number.
+- **Index:** the whole card list while the knowledge base has 80 cards or fewer (the sample has 33, AU's about 46), so a bad keyword match cannot hide the right card; above that, the lexical shortlist of 12.
+- **Policy:** a chosen card at confidence 0.6 or more is used even if lexical search preferred another. `none` at 0.6 or more means the honest "I don't have verified information" and an offer of a person, even if lexical search found something. A timeout, an error, a card id that does not exist or a low confidence means the lexical hit stands only if it scored 0.8 or more; otherwise the same honest answer.
+- **Never asked** for personal questions (balance, loan), after an injection hit, or while a deterministic step waits.
+- **Ledger:** an `llm_turn` with `kind: kb_select`: the candidates sent, the lexical top two, the chosen card, the confidence, the model's one-line reason and the outcome (`selected`, `none`, `low_confidence`, `invalid`, `timeout`; for a timeout the reason says why, e.g. `http 429`).
+- **Cost:** the whole index is about 1,300 tokens per call and a call took about 0.8 s in a live test. On a free provider tier with a tokens-per-minute limit, only a few calls a minute fit; the engine then falls back to lexical, and `bench --hybrid` paces its calls (`KB_SELECT_PACE_S`, default 13 s).
+- **Measure:** `bench/kb_select_cases.yaml` is set E, 30 questions with the labelled card or `none`. The standard bench reports the lexical score; `uv run aura bench --hybrid` adds the model's.
+
+## End of turn (`voice/turns.is_unfinished`, `StreamSession.on_final`)
+A final transcript that ends mid-thought (a connector such as aur, ki, ka, to, and, or, my, the; a trailing comma or ellipsis; a possessive plus one noun such as "mera card"; a short run of digits while verification digits are expected) is held for 0.6 s (0.8 s while `awaiting` is auth or otp). If another final arrives, the two are one turn. No filler is played while holding. Every hold is a `turn_held` voice metric. Cost: a sentence that really ends on such a word ("ek saal ka") answers 0.6 s later. `StreamSession(hold=False)` turns it off.
+
+Smart Turn (optional): `AURA_SMART_TURN=1` with `AURA_SMART_TURN_URL` and `AURA_SMART_TURN_SHA256`. The ONNX model is not in the repo; it is downloaded once and refused unless the checksum matches. Needs `onnxruntime` and `numpy`. The stream and phone sockets now keep the last 8 s of 16 kHz caller audio for it (`StreamSession.feed`), and a model that fails to load means no model, never a failed call. Not verified with the real model: its input and output shapes were written from its description, not run, so check them with the real file before trusting its numbers.
+
+## Long-lived server hardening (`api.py`)
+- **Eviction:** every 60 s a background task hangs up and drops calls that ended more than 5 minutes ago or sat idle for 30, so the ledger records how they ended and memory does not grow.
+- **Stream socket auth:** the first message must be `{"type":"auth","state":<the encrypted call state from the reply>}` for that call id, within 5 s; anything else closes with code 4401. The browser client sends it automatically.
+- **Socket limits:** per IP, at most 4 stream or phone sockets open and 10 new ones a minute; over that closes with 4429.
+- **Locking:** one lock per call, taken around every engine call on the stream and phone sockets and on the REST say, keypad, hangup and hear routes, so a REST request and a stream turn on one call cannot overlap. Creating a call still uses a short global lock.
+- **Phone audio:** Twilio's 8 kHz mu-law is decoded and upsampled to 16 kHz linear PCM before it goes to speech recognition (`telephony.mulaw8k_to_pcm16k`, linear interpolation). Whether this improves recognition on a real line has not been measured.
+- **Regional language:** the first time a regional language is heard on a live call, the speech socket gets `config.update` with the mode and language from `stt_plan()`, with no reconnect.
+
+## AI usage and guardrails (`ledger/analytics.ai_usage`, dashboard panel)
+Every model call (understanding, phrasing, card selection) writes exactly one `llm_turn` ledger event. Analytics reads them and the dashboard shows: calls per model task, how many changed the result, how many a guard or the confidence floor rejected (with the reason), calls that timed out, p50 and p95 time, and the share of calls that used a model at all. `uv run aura traffic` seeds the panel with a stand-in model (`demo-stand-in`) that agrees with the rules; those numbers are demo data, not a real provider.
+
+Cost: tokens come from the provider's `usage.total_tokens` when it returns one. Set `LLM_PRICE_INR_PER_1K_TOKENS` to a price per 1,000 tokens in rupees to get an estimated rupees-per-call figure; with no price set the panel says so instead of guessing. Phrasing through Sarvam is counted by its own usage field the same way.
+
+`bench/report.md` carries a side-by-side table of rules against the model for sets A, B, D and E. The model column is read from `bench/hybrid_results.json`, which is recorded by hand from live runs; `bench --hybrid` recomputes it on a machine with provider keys.
+
+## Whole-call benchmark (`bench_calls.py`, `bench/calls.yaml`)
+
+For microphone testing, follow the [live streaming checks](streaming-checks.md).
+
+`uv run aura bench --calls` plays 26 scripted scenarios (23 in en, hinglish, hi, mr, gu and 3 smoke tests with a Tamil, Telugu and Bengali language tag, whose words arrive already translated to English) through a real `StreamSession`, three tries each, with a fake speech model and a fake voice. It costs nothing and needs no keys. It checks each step's move and text, the final bank state, the department, the control audit (must be 0 violations), whether a barge-in stops AUra and a backchannel does not, cut-offs (a reply to half a sentence) and the time from the caller's last word to AUra's reply (p50, p95, against Sarvam's targets). Because the caller is a script, pass^3 equals pass@1.
+
+
+## Phone stream token and latency targets
+- **Twilio stream token:** when `TWILIO_AUTH_TOKEN` is set, the voice webhook adds a short-lived token (2 minutes, HMAC-SHA256 under the auth token) to the TwiML as a `<Parameter>`, and the stream socket closes with 4401 unless the `start` message carries a valid one. Twilio does not pass a query string on the stream URL, which is why it travels as a parameter. Without `TWILIO_AUTH_TOKEN` there is no check (local development). Not yet tried against real Twilio.
+- **Latency targets:** the dashboard marks speech-to-text p95, text-to-speech p95 and streaming turn p50 and p95 as good, acceptable or over, against Sarvam's published targets (turn p50 under 900 ms good and 1.4 s acceptable, p95 under 1.8 s and 2.5 s, transcription p95 under 400 ms and 700 ms, first audio p95 under 350 ms and 600 ms). Our text-to-speech time covers the first whole sentence, so it is stricter than Sarvam's first-byte figure.
+
+`uv run aura bench --pauses` measures the end-of-turn hold on 30 paused and 20 complete sentences (`bench/pauses.yaml`) and writes `bench/pauses_report.md`. First run: false cuts 16.7% with the hold against 100% without; 5% of complete sentences wrongly held.
+
+## Live whole-call benchmark (`bench_calls_live.py`, `bench/calls_live.yaml`)
+`uv run aura bench --live [--only ID] [--k N]` needs `SARVAM_API_KEY` and the `LLM_*` settings. A model plays the caller; a Sarvam stock voice that is not AUra's speaks it at 8 kHz; Sarvam speech-to-text hears it as it hears a real caller; AUra's reply is spoken and heard again so what was said can be compared with what was meant (reference ids and 4-digit endings, with spoken digit words turned back into digits). Synthetic customers only. It writes `bench/calls_live_report.md`; `bench/calls_live_first_run.md` is the first run, kept as it was.
+
+Cost of one run: each caller turn makes about 1 caller-model call, 1 caller text-to-speech, 1 to 2 speech-to-text calls (a regional language is heard twice the first time) and 1 text-to-speech plus 1 speech-to-text for AUra's reply, so about 5 to 6 provider calls a turn. The 6 scenarios came to 11 to 25 caller turns per pass, so roughly 60 to 150 calls per pass with k=1; k=3 triples that. No money figure is stated because the provider prices were not checked. The free Groq tier rate-limits the caller model; the harness waits and retries.
+
+First live run (15 December 2026): 5 of 6 scenarios passed, 0 control violations, 4 spoken-fact mismatches. The mismatches were a measuring error (the recogniser writes spoken digits as words), fixed afterwards. The one failure, a caller who said "no, wait ... yes, confirm" in one breath, ended safely: AUra asked a plain yes or no and did not act on the ambiguous answer. The run also exposed a real gap: a caller who said the last four digits with the request ("block my card, last four digits 1362") was asked for them again; that is fixed (`tests/test_inline_digits.py`). Later runs vary because the caller model varies (4 of 6 on the last run; the failures were the caller ending the call early or contradicting itself, never a control violation).
+
+Run with k=3 (15 December 2026, credits restored): 6 scenarios, 3 tries each. pass@1 0.667 and pass^3 0.667 (4 scenarios passed all three tries, L02 passed 2 of 3, L05 0 of 3). 0 control violations. Turn time p50 772 ms, p95 1,349 ms. 2 spoken-fact mismatches ('1362' shown but not heard in L05); they may be the recogniser writing "thirteen sixty-two" rather than the digits, which the checker does not turn back into digits, so treat them as unexplained until the audio is looked at. L05 fails every time because the caller model answers "no, wait, the credit card, yes confirm" in one sentence; AUra asks for a plain yes or no, the caller then says yes to the debit card, and the debit card is blocked, which is what the caller said yes to. The scenario needs a caller that confirms only after correcting; it was not changed after the run.
+
+## Text-to-speech socket (`voice/tts_stream.py`, `AURA_TTS`)
+Streaming calls (browser stream and phone) keep one Sarvam text-to-speech socket open for the call; `AURA_TTS=rest` goes back to one request per sentence. A socket problem of any kind is answered by the ordinary request for that sentence. Measured on 15 December 2026 over 20 sentences (en, hinglish, hi), same voice, real Sarvam: time for a whole sentence, p50 541 ms with the socket against 699 ms with requests (p90 725 against 811 ms); the first audio piece arrived at p50 161 ms. The mu-law 8 kHz phone format, Marathi and Gujarati were checked on the real socket once each. Limits: the session still joins the pieces of a sentence before sending it, so the caller gains the faster whole sentence, not the 161 ms first piece; sending pieces on as they arrive needs the playback marks to follow chunks and was not built. Vercel has no streaming path, so this does not apply there.
+
+## Voice per language (`data/lang/voices.yaml`, `scripts/voice_audition.py`)
+Speaker, pace and pitch per language are data in `data/lang/voices.yaml` and are sent on both the request and the socket path. English, Hinglish, Hindi and Marathi use the same persona family (ishita), so a caller who switches language still hears one assistant; Gujarati, Bengali, Telugu and Kannada use a female-named persona of their own. Punjabi and Tamil have no persona that Sarvam lists and that we could tell is female, so they are marked `female: false` and a test names them as the known exceptions. The `female` flag comes from persona names and has not been checked by ear. The browser fallback voice prefers known women's voices when the browser has one.
+
+## Audition and demo recording (#103)
+
+Run from the repository root. Each run replaces the local, ignored `voice-audition.html`.
+The page contains synthetic samples only. The localized prompts need native review.
+
+```sh
+# Offline script review, no credits or key needed
+uv run python scripts/voice_audition.py --preview
+
+# Paid, current voices only, eight clips
+uv run python scripts/voice_audition.py --language mr --language gu --per-language 1
+
+# Paid, all ten configured languages, up to four voices each
+uv run python scripts/voice_audition.py
+```
+
+The full run requests up to 160 clips plus one speaker discovery request. Discovery
+depends on the provider returning speaker names on validation errors. If unavailable,
+use `--per-language 1`. The page labels the current speaker including any environment
+override. Each candidate gets the same four prompts for its language using the call
+client's pace, pitch and dictionary settings. A missing clip counts as a failed request.
+
+1. Compare the greeting, balance, keypad prompt and banking terms. Listen across
+   language switches for a consistent female voice. Record the speaker ID, clarity,
+   warmth and any exceptions in #55. Check Punjabi and Tamil explicitly. Speaker names
+   alone cannot establish how they sound.
+2. Once the dictionary is configured, check that the page says “Dictionary configured”.
+   Verify AU Small Finance Bank, UPI, EMI, FD and the product names again on a real
+   streaming call. Record the words actually heard and flag differences from the clips.
+3. Start a local server with the sample bank, sample cards and an isolated ledger.
+   Empty environment overrides prevent the repository's .env loader from restoring
+   private data paths. Keep the API key and dictionary ID local.
+
+```sh
+AURA_BANK_DATA='' AURA_KB='' AURA_LEDGER="$(mktemp -d)/demo.sqlite" \
+  uv run uvicorn aura.api:app
+```
+
+### Recording plan for an 85-second cut
+
+Capture the call window and both sides of the conversation. Hide notifications, codes,
+credentials and unrelated tabs. Select streaming on `/call` and use a synthetic caller
+with both cards. Verify the recording contains the actual agent audio before continuing.
+
+| Seconds | What to show |
+|---|---|
+| 0–15 | Greeting and a one-year FD rate question. Interrupt the answer with “nahi ruko”. |
+| 15–30 | Ask for the balance and verify with the requested last four digits. |
+| 30–60 | Request a temporary debit block. Use the keypad, correct to credit before confirming, then show the new confirmation, clear yes and reference. |
+| 60–70 | Ask for a human and show the handoff. |
+| 70–85 | Show the same call on `/desk`, then the verified ledger badge on `/dashboard`. |
+
+Keep the final video between 60 and 90 seconds. Preserve verification and consent
+when trimming. Upload a separate file to the team Drive, check viewer access, and
+add its verified link alongside the existing demo in README.md and site/trust.html.
+
+## Optional streaming traces (#65)
+
+Install the tracing extra on the streaming server with `uv sync --extra tracing`.
+Set `AURA_TRACING=1` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the full
+OTLP/HTTP traces URL of an approved collector or Langfuse endpoint. Supply any
+required `OTEL_EXPORTER_OTLP_TRACES_HEADERS` through the host's secret settings.
+Start with `uv run --extra tracing uvicorn aura.api:app`. Restart after changing
+settings. By default the app creates no exporter. Missing dependencies or endpoint
+configuration leave calls running without traces.
+
+Each streaming reply to speech or keypad input creates one `aura.stream.turn`
+span from dispatch through audio delivery to the client. Playback time is excluded.
+The ledger remains the audit record. The app adds only these attributes.
+
+| Attribute | Meaning |
+|---|---|
+| `aura.stt_last_partial_to_final_ms` | Time from the latest partial to the final transcript, when observed. This includes utterance timing and excludes earlier recognition work. |
+| `aura.llm_ms` | Sum of the turn's recorded model attempt timings, including any cached attempts. |
+| `aura.tts_ms` | Total elapsed synthesis time, including filler and failed attempts. |
+| `aura.completed` | False if the turn was cancelled or raised an exception. A completed turn may still have used text fallback. |
+
+The span excludes caller and call identifiers, words, keypad digits, audio, model
+responses and exception details. Check export with synthetic calls before rollout.
+
+## Optional live benchmark judge (#70)
+
+`uv run aura bench --live --only L01-en-fd-rate --k 1 --judge` spends live
+benchmark credits plus one extra model request per attempt. It replaces the local
+`bench/calls_live_report.md`. Use the existing live benchmark keys and synthetic
+scenarios only. Without `--judge` there are no grading requests.
+
+After deterministic scoring, the caller model receives the synthetic goal and
+dialogue for each attempt. The report lists conciseness and conversation progression
+separately, each from 1 to 5. Higher scores mean more succinct replies and better
+progress toward the goal. Missing or invalid ratings appear as unavailable.
+Ratings cannot change pass rates, control checks, spoken facts or measured latency.
+The caller and judge share a model, so ratings can be biased. Assess voice quality
+and pronunciation by ear.
+
+## Shared ledger database (`ledger/store.py`, PostgreSQL)
+
+On serverless hosting each instance has its own memory and its own `/tmp`, so a SQLite ledger there splits the
+record and the dashboard and desk miss calls handled elsewhere. When `AURA_DATABASE_URL`, `DATABASE_URL` or
+`POSTGRES_URL` holds a `postgres://` URL, the ledger writes to one table, `aura_events`, in that database instead.
+
+- **Choice:** Neon Postgres, free plan, region Singapore (`sin1`): the Vercel integration offers no Mumbai region,
+  and Singapore is the closest. It is connected from Vercel's Storage tab with the prefix `AURA`, which sets
+  `AURA_DATABASE_URL` as a Sensitive variable, so the URL never passes through anyone.
+- **One write per request:** a middleware holds a request's events and writes them in one transaction when the
+  request ends, instead of one transaction per event. The write is one call to a server-side function
+  (`aura_events_append`) that takes the lock, reads the last hash and chains every row, so it costs a single round
+  trip to Singapore (about 60 ms). Its hash is the same SHA-256 as `_digest`, and `verify()` recomputes it in Python. Reads write held rows first.
+- **One chain from every instance:** each append takes a transaction-scoped advisory lock, reads the last hash and
+  inserts the row, so concurrent instances never fork the chain. Rows are redacted and encrypted exactly as in SQLite.
+- **Failure:** if the database cannot be reached at start-up, the app logs it and uses the local SQLite file, so
+  calls keep working. `/api/health` reports `ledger_store` (`postgres` or `sqlite`).
+- **Tests:** `tests/test_ledger_postgres.py` runs against a real database when `AURA_TEST_DATABASE_URL` is set; each
+  test uses its own table and drops it.
+
+## Real phone test (`aura call-me`)
+
+Vercel cannot hold the phone line's audio stream, so the phone path runs on a long-lived host: Render
+(`render.yaml`) or your own laptop behind a temporary HTTPS tunnel.
+
+1. In your own Twilio account (a trial is enough), note the account SID, auth token and the trial number, and verify
+   the mobile you will answer. Put them in `.env` as `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM`,
+   next to `SARVAM_API_KEY`. Set `AURA_PHONE_DEMO_CUSTOMER=0` so your phone plays the first demo customer.
+2. Start AUra: `uv run uvicorn aura.api:app --app-dir backend --port 8000`, then expose it over HTTPS
+   (for example `cloudflared tunnel --url http://localhost:8000`), or deploy to Render with the same settings.
+3. Ring yourself: `uv run aura call-me +91XXXXXXXXXX --server https://<your-host>`. Twilio rings the phone and
+   fetches `/telephony/twilio/voice`; the person who answers is identified by the number called.
+4. On the call: ask a product question, then block a card with the demo customer's digits (shown on `/call`) and
+   type the one-time code on the phone keypad. The call appears on `/desk` and `/dashboard` of that host.
+
+A trial account rings only verified numbers and plays a short trial notice first. Calling the trial number from
+India would be an international call, which is why the test rings you instead. Nothing here changes the gate:
+the demo mapping only picks which simulated customer the phone plays.
+
+## Phone: one-time code by SMS and live transfer to customer care
+- **One-time code:** on a phone call the code is texted through Twilio to the phone on the line (the `reach`
+  parameter the voice webhook adds), and kept in the simulated inbox as before. The text says it is a demo and not
+  AU Small Finance Bank. The ledger records `otp_delivery` with the status only, never the code or the number. A
+  failed text never breaks the call. `AURA_PHONE_SMS=0` keeps codes simulated. In production the code would go to
+  the registered mobile from core banking, not to the phone on the line.
+- **Live transfer:** with `AURA_CARE_NUMBER` set (and Twilio configured), a TRANSFER no longer hangs up. After the
+  transfer line plays, the live call is moved with Twilio's REST API to a `<Dial>` of the care number. The agent first
+  hears a one-line summary (`/telephony/twilio/whisper/{id}`, one use, signature-checked), then the caller is put
+  through. If nobody answers in 25 s, the caller hears an apology and a call-back promise. The ledger records
+  `transfer_dialed`. On a Twilio trial the care number must be a verified caller ID.
+
+### Proof of real calls
+
+- `aura call-me +91XXXXXXXXXX --server https://<tunnel> --record` records the whole call on Twilio, with each side on its own channel. AUra's greeting already tells the caller the call is recorded.
+- `aura phone-proof` writes `docs/real-calls.md` from Twilio's call list and the local ledger. It masks customer names, card and account endings, reference numbers and phone numbers, and withholds answers read from knowledge cards.
+- `aura phone-proof --recordings` also downloads the recordings to `data/private/recordings/`, which git ignores. Recordings stay private; share one only on purpose.

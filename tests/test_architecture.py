@@ -2,7 +2,7 @@
 import ast
 from pathlib import Path
 
-PKG = Path(__file__).resolve().parents[1] / "backend" / "haanji"
+PKG = Path(__file__).resolve().parents[1] / "backend" / "aura"
 
 
 def imports(path: Path) -> set[str]:

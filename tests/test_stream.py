@@ -4,10 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from haanji.runtime import Runtime
-from haanji.voice.chunking import sentences
-from haanji.voice.sarvam import SarvamError
-from haanji.voice.stream import StreamSession
+from aura.runtime import Runtime
+from aura.voice.chunking import sentences
+from aura.voice.sarvam import SarvamError
+from aura.voice.stream import StreamSession
 
 
 class FakeTts:
@@ -122,7 +122,7 @@ def test_stream_route_refuses_without_server_voice():
     from fastapi.testclient import TestClient
     from starlette.websockets import WebSocketDisconnect
 
-    from haanji.api import app
+    from aura.api import app
     c = TestClient(app)
     started = c.post("/api/calls", json={"customer_index": 0}).json()
     call = started["call_id"]
@@ -135,7 +135,7 @@ def test_stream_route_refuses_without_server_voice():
 
 
 def test_analytics_reports_streaming_latency_and_barge_in():
-    from haanji.ledger.analytics import compute
+    from aura.ledger.analytics import compute
 
     async def go():
         rt, e, out, s = make()

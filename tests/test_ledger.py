@@ -1,7 +1,7 @@
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.gate import PolicyGate
-from haanji.ledger import CallLedger
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.gate import PolicyGate
+from aura.ledger import CallLedger
 
 
 def test_chain_verifies_and_detects_tampering():
@@ -45,7 +45,7 @@ def test_works_as_gate_audit_sink():
 def test_a_call_id_with_a_long_digit_run_is_not_redacted_in_the_payload():
     """Call ids are 10 random hex characters; one with 8 or more digits in a row looked like a phone number and was masked,
     so the desk could not match a handoff to its call (a rare, random test failure)."""
-    from haanji.ledger import CallLedger
+    from aura.ledger import CallLedger
     led = CallLedger(":memory:")
     led.append("handoff", {"call_id": "CALL-83809129DE", "department": "CARDS", "note": "call me on 9876543210"})
     p = led.events()[-1]["payload"]

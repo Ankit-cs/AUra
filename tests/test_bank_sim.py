@@ -1,7 +1,7 @@
 import pytest
 
-from haanji.bank_sim import BankError, SimulatedCoreBanking
-from haanji.bank_sim.synthetic import ACCOUNT_TO_DEBIT_CARD, generate
+from aura.bank_sim import BankError, SimulatedCoreBanking
+from aura.bank_sim.synthetic import ACCOUNT_TO_DEBIT_CARD, generate
 
 
 @pytest.fixture()

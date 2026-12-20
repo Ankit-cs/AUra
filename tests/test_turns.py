@@ -1,4 +1,4 @@
-"""#53: "haan" and "hmm" don't interrupt, "nahi" and "ruko" do, HaanJi's own echo is dropped, and a false
+"""#53: "haan" and "hmm" don't interrupt, "nahi" and "ruko" do, AUra's own echo is dropped, and a false
 interruption is resumed."""
 import asyncio
 import base64
@@ -9,15 +9,15 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from haanji.runtime import Runtime
-from haanji.voice.stream import VAD_PHONE, VAD_WEB, SarvamRealtimeStt, StreamSession
-from haanji.voice.turns import classify, is_interruption
+from aura.runtime import Runtime
+from aura.voice.stream import VAD_PHONE, VAD_WEB, SarvamRealtimeStt, StreamSession
+from aura.voice.turns import classify, is_interruption
 
 ROOT = Path(__file__).resolve().parents[1]
 SPOKEN = "Aapka card block ho gaya hai. Kya aur kuch madad kar sakti hoon?"
 
 
-@pytest.mark.parametrize("said", ["haan", "hmm", "ji", "ok", "achha", "haanji", "okay", "Hmm.", "haan haan", "hmmmm",
+@pytest.mark.parametrize("said", ["haan", "hmm", "ji", "ok", "achha", "aura", "okay", "Hmm.", "haan haan", "hmmmm",
                                   "हाँ", "हां जी", "हम्म", "अच्छा", "ठीक", "જી", "હા", "हो", "बरं", "yeah", "right"])
 def test_backchannels_do_not_interrupt(said):
     assert classify(said) == "backchannel" and not is_interruption(said)
@@ -70,7 +70,7 @@ def test_the_rules_are_yaml_and_cover_every_language():
 
 
 def test_the_pack_loader_ignores_files_that_are_not_packs():
-    from haanji.lang.packs import load_packs
+    from aura.lang.packs import load_packs
     assert set(load_packs.__wrapped__()) == {"mr", "gu"}
 
 
@@ -118,7 +118,7 @@ def test_a_backchannel_during_speech_does_not_stop_it_and_is_counted_once():
     assert metric(rt, "backchannel_ignored") == [1]
 
 
-def test_haanjis_own_voice_coming_back_through_the_mic_does_not_stop_it():
+def test_auras_own_voice_coming_back_through_the_mic_does_not_stop_it():
     async def go():
         rt, out, s = make()
         s._spoken = [SPOKEN]

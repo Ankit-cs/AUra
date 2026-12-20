@@ -1,7 +1,7 @@
 import pytest
 
-from haanji.dialogue.nlu import parse
-from haanji.lang.digits import native_to_ascii, normalize_spoken_digits as n
+from aura.dialogue.nlu import parse
+from aura.lang.digits import native_to_ascii, normalize_spoken_digits as n
 
 
 @pytest.mark.parametrize("said,expect", [
@@ -33,7 +33,7 @@ def test_native_numerals():
 
 
 def test_spoken_otp_is_redacted():
-    from haanji.gate.masking import redact
+    from aura.gate.masking import redact
     out = redact("my otp is four four five five six six")
     assert "445566" not in out and "four four" not in out and "[REDACTED]" in out
     out = redact("account number ek do teen chaar paanch chhe saat aath nau shunya ek do")
@@ -41,12 +41,12 @@ def test_spoken_otp_is_redacted():
 
 
 def test_verify_by_spoken_digits_in_a_call():
-    from haanji.bank_sim import SimulatedCoreBanking
-    from haanji.bank_sim.synthetic import generate
-    from haanji.dialogue.engine import CallEngine
-    from haanji.gate import PolicyGate
-    from haanji.kb import KnowledgeBase
-    from haanji.lang.digits import _WORDS
+    from aura.bank_sim import SimulatedCoreBanking
+    from aura.bank_sim.synthetic import generate
+    from aura.dialogue.engine import CallEngine
+    from aura.gate import PolicyGate
+    from aura.kb import KnowledgeBase
+    from aura.lang.digits import _WORDS
     bank = SimulatedCoreBanking(generate())
     c = next(iter(bank._customers.values()))
     words = {str(v): k for k, v in _WORDS.items() if k.isascii() and len(k) > 2 and k in

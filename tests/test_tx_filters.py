@@ -3,8 +3,8 @@ import re
 
 import pytest
 
-from haanji.dialogue.nlu import parse, tx_filters
-from haanji.runtime import Runtime
+from aura.dialogue.nlu import parse, tx_filters
+from aura.runtime import Runtime
 
 
 @pytest.mark.parametrize("text,want", [

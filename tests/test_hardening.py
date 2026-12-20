@@ -7,7 +7,7 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 
-import haanji.api as api
+import aura.api as api
 from test_stt_supervisor import FakeStt, _patch
 
 
@@ -90,7 +90,7 @@ def test_a_turn_holds_the_calls_lock():
 
 
 def test_the_first_gujarati_final_updates_the_speech_socket():
-    from haanji.voice.stream import SarvamRealtimeStt, SttSupervisor
+    from aura.voice.stream import SarvamRealtimeStt, SttSupervisor
     sent = []
 
     class Ws:
@@ -119,13 +119,13 @@ def test_rest_turns_take_the_same_per_call_lock_as_the_stream():
     seen = []
     orig = api.calls[cid].handle
     api.calls[cid].handle = lambda text, **kw: (seen.append(api.call_lock(cid).locked()), orig(text, **kw))[1]
-    c.post(f"/api/calls/{cid}/say", json={"text": "mera balance batao"}, headers={"X-HaanJi-State": started["state"]})
+    c.post(f"/api/calls/{cid}/say", json={"text": "mera balance batao"}, headers={"X-AUra-State": started["state"]})
     assert seen == [True]
 
 
 def test_mulaw_8k_becomes_pcm_16k():
     import struct
-    from haanji.voice.telephony import STT_FORMAT, mulaw8k_to_pcm16k
+    from aura.voice.telephony import STT_FORMAT, mulaw8k_to_pcm16k
     assert STT_FORMAT == {"encoding": "linear16", "sample_rate": 16000}
     pcm = mulaw8k_to_pcm16k(bytes([0xFF, 0x80, 0x00]))             # silence, loudest positive, loudest negative
     samples = struct.unpack("<5h", pcm)

@@ -1,11 +1,11 @@
-"""#52: HaanJi counts as speaking until the audio has played, not until it was sent."""
+"""#52: AUra counts as speaking until the audio has played, not until it was sent."""
 import asyncio
 import base64
 from types import SimpleNamespace
 
-from haanji.runtime import Runtime
-from haanji.voice.stream import StreamSession
-from haanji.voice.telephony import TwilioBridge
+from aura.runtime import Runtime
+from aura.voice.stream import StreamSession
+from aura.voice.telephony import TwilioBridge
 
 
 class Tts:
@@ -124,7 +124,7 @@ def test_the_filler_is_not_tracked_as_speech():
 
 
 def test_text_only_fallback_has_no_mark():
-    from haanji.voice.sarvam import SarvamError
+    from aura.voice.sarvam import SarvamError
 
     class Down:
         def synthesize(self, *a, **k):

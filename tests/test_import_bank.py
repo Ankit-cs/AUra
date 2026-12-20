@@ -3,8 +3,8 @@ from datetime import date
 import pytest
 from openpyxl import Workbook
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.importer import convert
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.importer import convert
 
 
 def workbook(tmp_path, drop=()):
@@ -100,8 +100,8 @@ def test_au_layout_imports_every_field(tmp_path):
 
 
 def test_as_of_hides_future_rows_and_flags_past_dates(tmp_path):
-    from haanji.gate import PolicyGate
-    from haanji.gate.policy import Tier
+    from aura.gate import PolicyGate
+    from aura.gate.policy import Tier
     bank, _ = convert(au_layout(tmp_path), as_of="2026-12-14")
     sim = SimulatedCoreBanking(bank)
     assert [t["amount"] for t in sim.transactions("CIF9001", "90000000001")] == [300.0]
@@ -120,7 +120,7 @@ def test_as_of_hides_future_rows_and_flags_past_dates(tmp_path):
 
 
 def test_call_on_au_layout_never_invents(tmp_path):
-    from haanji.runtime import Runtime
+    from aura.runtime import Runtime
     bank, _ = convert(au_layout(tmp_path), as_of="2026-12-14")
     rt = Runtime.create(bank=SimulatedCoreBanking(bank))
     eng = rt.new_call("7000000001")
@@ -135,7 +135,7 @@ def test_call_on_au_layout_never_invents(tmp_path):
 
 
 def test_maturity_amount_without_start_date_is_not_estimated(tmp_path):
-    from haanji.runtime import Runtime
+    from aura.runtime import Runtime
     bank, _ = convert(au_layout(tmp_path), as_of="2026-01-01")  # FD not yet matured
     rt = Runtime.create(bank=SimulatedCoreBanking(bank))
     eng = rt.new_call("7000000001")

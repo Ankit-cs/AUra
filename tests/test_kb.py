@@ -1,6 +1,6 @@
 import pytest
 
-from haanji.kb import KnowledgeBase
+from aura.kb import KnowledgeBase
 
 
 @pytest.fixture(scope="module")
@@ -42,7 +42,7 @@ def test_recommendations(kb):
 @pytest.mark.parametrize("q,months", [("तीन साल की एफडी", 36), ("दो साल के लिए", 24), ("three years", 36), ("ek saal", 12)])
 def test_spoken_number_words_give_a_tenure(q, months):
     # search folds long vowels (तीन -> तिन); the number words must be folded the same way
-    from haanji.kb.store import _tenure_months
+    from aura.kb.store import _tenure_months
     assert _tenure_months(q) == months
 
 
@@ -53,6 +53,6 @@ def test_hindi_cannot_keep_a_balance_finds_zero_balance(kb):
 
 def test_what_documents_to_open_a_savings_account_finds_the_documents_card_not_the_variants_card():
     """Found by the audio benchmark: this English question was answered with the savings account variants."""
-    from haanji.bench import bench_kb
+    from aura.bench import bench_kb
     hits = bench_kb().search("What documents do I need to open a savings account?")
     assert hits[0].card["id"] == "account_opening_documents"

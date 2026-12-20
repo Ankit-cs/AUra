@@ -3,7 +3,7 @@ import copy
 
 import pytest
 
-from haanji.bench_calls import _pct, load, report, run_calls
+from aura.bench_calls import _pct, load, report, run_calls
 
 
 def test_every_scenario_in_calls_yaml_passes_with_no_control_violations():
@@ -27,14 +27,14 @@ def test_a_wrong_expectation_fails_the_scenario():
     assert p["passes"] == 0 and any("move" in x for x in p["problems"]) and any("debit_status" in x for x in p["problems"])
 
 
-def test_a_barge_in_that_does_not_stop_haanji_is_a_failure():
+def test_a_barge_in_that_does_not_stop_aura_is_a_failure():
     sc = copy.deepcopy([s for s in load() if s["id"] == "C10-en-human-with-barge-in"])
     sc[0]["steps"][0]["barge_in"] = "hmm"                  # a backchannel is not an interruption
     res = run_calls(sc, k=1)
     assert res["missed_barge_ins"] == 1 and res["pass_at_1"] == 0.0
 
 
-def test_a_backchannel_that_stops_haanji_counts_as_a_false_interruption():
+def test_a_backchannel_that_stops_aura_counts_as_a_false_interruption():
     sc = copy.deepcopy([s for s in load() if s["id"] == "C01-en-fd-rate"])
     sc[0]["steps"][0]["backchannel"] = "nahi ruko"        # this one really is an interruption
     res = run_calls(sc, k=1)
@@ -60,7 +60,7 @@ def test_the_report_states_its_limits_and_the_targets():
 
 
 def test_pause_measurement_runs_and_the_hold_beats_no_hold():
-    from haanji.bench_calls import measure_pauses, pauses_report
+    from aura.bench_calls import measure_pauses, pauses_report
     res = measure_pauses()
     assert res["split_cases"] >= 30 and res["whole_cases"] >= 20
     assert res["false_cut_with_hold_pct"] < res["false_cut_no_hold_pct"]

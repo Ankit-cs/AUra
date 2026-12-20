@@ -1,4 +1,4 @@
-from haanji.bench import audit_controls, run
+from aura.bench import audit_controls, run
 
 
 def test_bench_runs_with_zero_control_violations():
@@ -15,7 +15,7 @@ def test_auditor_catches_a_forged_execution():
 
 
 def test_heldout_misses_are_never_wrong_actions():
-    from haanji.bench import run
+    from aura.bench import run
     s = run(write=False)["summary"]
     assert s["heldout_wrong_intents"] == 0
     assert s["heldout_b_accuracy"] >= 0.5

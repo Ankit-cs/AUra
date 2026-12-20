@@ -3,8 +3,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from haanji import desk
-from haanji.runtime import Runtime
+from aura import desk
+from aura.runtime import Runtime
 
 
 def transferred_call(rt, text="mujhe kisi insaan se baat karni hai"):
@@ -45,8 +45,8 @@ def test_fraud_goes_first_and_wait_is_measured():
 
 
 def test_desk_api_is_staff_only_when_token_set(monkeypatch):
-    from haanji.api import app
-    monkeypatch.setenv("HAANJI_ADMIN_TOKEN", "s3cret")
+    from aura.api import app
+    monkeypatch.setenv("AURA_ADMIN_TOKEN", "s3cret")
     c = TestClient(app)
     assert c.get("/api/desk/queue").status_code == 401
     assert c.get("/api/desk/queue", headers={"x-admin-token": "s3cret"}).status_code == 200
@@ -58,7 +58,7 @@ def test_the_queue_item_carries_a_timeline_built_from_the_ledger():
     cid = transferred_call(rt)
     item = desk.queue(rt.ledger.events())[0]
     assert item["call_id"] == cid and item["timeline"]
-    assert item["timeline"][0].startswith("HaanJi: GREET")
+    assert item["timeline"][0].startswith("AUra: GREET")
     assert any(s.startswith("caller asked:") for s in item["timeline"])
-    assert any(s.startswith("gate:") for s in item["timeline"]) or any(s.startswith("HaanJi: TRANSFER") for s in item["timeline"])
+    assert any(s.startswith("gate:") for s in item["timeline"]) or any(s.startswith("AUra: TRANSFER") for s in item["timeline"])
     assert all(len(s) < 120 for s in item["timeline"])           # no free text from the caller

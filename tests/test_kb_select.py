@@ -4,11 +4,11 @@ import json
 import httpx
 import pytest
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.bench import bench_kb
-from haanji.kb.select import CardSelector, Selection
-from haanji.runtime import Runtime
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.bench import bench_kb
+from aura.kb.select import CardSelector, Selection
+from aura.runtime import Runtime
 
 
 class FakeSelector:
@@ -121,7 +121,7 @@ def test_personal_questions_never_wait_for_the_selector():
 
 # ------------------------------------------------------------------ the model call itself
 def make(monkeypatch, content, seen=None, status=200):
-    for k, v in (("LLM_BASE_URL", "https://llm.test/v1"), ("LLM_API_KEY", "k"), ("LLM_MODEL", "m"), ("HAANJI_KB_SELECT", "llm")):
+    for k, v in (("LLM_BASE_URL", "https://llm.test/v1"), ("LLM_API_KEY", "k"), ("LLM_MODEL", "m"), ("AURA_KB_SELECT", "llm")):
         monkeypatch.setenv(k, v)
 
     def handler(req):
@@ -157,15 +157,15 @@ def test_timeout_error_status_and_the_off_switch(monkeypatch):
     cards = bench_kb().cards
     assert make(monkeypatch, httpx.ReadTimeout("slow")).select("x", cards) is None
     assert make(monkeypatch, "{}", status=500).select("x", cards) is None
-    monkeypatch.delenv("HAANJI_KB_SELECT")
+    monkeypatch.delenv("AURA_KB_SELECT")
     assert not CardSelector().enabled
-    monkeypatch.setenv("HAANJI_KB_SELECT", "llm")
+    monkeypatch.setenv("AURA_KB_SELECT", "llm")
     monkeypatch.delenv("LLM_API_KEY")
     assert not CardSelector().enabled
 
 
 def test_a_large_knowledge_base_sends_the_lexical_shortlist_not_the_whole_index():
-    from haanji.kb import KnowledgeBase
+    from aura.kb import KnowledgeBase
     kb = KnowledgeBase()
     cards = kb.cards * 4                                    # pretend 132 cards
     shortlist = kb.index_for("fd rate for two years", cards, limit=80)
@@ -174,15 +174,15 @@ def test_a_large_knowledge_base_sends_the_lexical_shortlist_not_the_whole_index(
 
 
 def test_the_index_lines_are_short_and_carry_no_customer_data():
-    from haanji.kb.select import index_lines
+    from aura.kb.select import index_lines
     lines = index_lines(bench_kb().cards)
     assert all(len(line) < 260 for line in lines) and any(line.startswith("fd_rate_general_1y |") for line in lines)
 
 
 # ------------------------------------------------------------------ state, bench
 def test_state_with_a_selector_survives_a_serverless_hop(monkeypatch):
-    from haanji import state
-    monkeypatch.setenv("HAANJI_KB_SELECT", "llm")
+    from aura import state
+    monkeypatch.setenv("AURA_KB_SELECT", "llm")
     rt, e = call(make(monkeypatch, {"card_id": "none", "confidence": 0.9}))
     e2, _ = state.load(rt, state.dump(rt, e), e.s.call_id)
     assert type(e2._selector).__name__ == "CardSelector"
@@ -193,7 +193,7 @@ def test_set_e_reports_lexical_and_the_selector_with_unsupported_numbers_counted
 
     import yaml
 
-    from haanji.bench import run_kb_select
+    from aura.bench import run_kb_select
     cases = yaml.safe_load((Path(__file__).resolve().parents[1] / "bench" / "kb_select_cases.yaml").read_text())
     base = run_kb_select(cases)
     assert base["n"] == len(cases) >= 30 and base["selector"] is None and 0 < base["lexical_correct"] < base["n"]

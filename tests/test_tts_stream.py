@@ -6,8 +6,8 @@ import threading
 import pytest
 from websockets.sync.server import serve
 
-from haanji.voice.sarvam import SarvamVoice, TtsResult
-from haanji.voice.tts_stream import StreamingTts, for_call
+from aura.voice.sarvam import SarvamVoice, TtsResult
+from aura.voice.tts_stream import StreamingTts, for_call
 
 
 class Fake:
@@ -120,9 +120,9 @@ def test_a_dropped_socket_reconnects_on_the_next_sentence():
 
 def test_for_call_uses_the_socket_only_when_asked(monkeypatch):
     voice = PlainVoice()
-    monkeypatch.delenv("HAANJI_TTS", raising=False)
+    monkeypatch.delenv("AURA_TTS", raising=False)
     assert isinstance(for_call(voice), StreamingTts)
-    monkeypatch.setenv("HAANJI_TTS", "rest")
+    monkeypatch.setenv("AURA_TTS", "rest")
     assert for_call(voice) is voice
-    monkeypatch.setenv("HAANJI_TTS", "ws")
+    monkeypatch.setenv("AURA_TTS", "ws")
     assert isinstance(for_call(voice), StreamingTts)

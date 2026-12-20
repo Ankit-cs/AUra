@@ -1,4 +1,4 @@
-from haanji.gate.masking import contains_secret_request, last4, mask_number, redact
+from aura.gate.masking import contains_secret_request, last4, mask_number, redact
 
 
 def test_mask_and_last4():

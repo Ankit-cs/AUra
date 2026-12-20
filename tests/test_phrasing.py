@@ -4,11 +4,11 @@ import json
 import httpx
 import pytest
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.dialogue.engine import CallEngine, Reply
-from haanji.dialogue.phrasing import PHRASEABLE, PHRASE_MOVES, Part, Phraser
-from haanji.runtime import Runtime
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.dialogue.engine import CallEngine, Reply
+from aura.dialogue.phrasing import PHRASEABLE, PHRASE_MOVES, Part, Phraser
+from aura.runtime import Runtime
 
 
 class Provider:
@@ -27,7 +27,7 @@ class Provider:
         return httpx.Response(200, json={"choices": [{"message": {"content": out}}]})
 
     def phraser(self, monkeypatch):
-        monkeypatch.setenv("HAANJI_PHRASING", "llm")
+        monkeypatch.setenv("AURA_PHRASING", "llm")
         monkeypatch.setenv("SARVAM_API_KEY", "sk-test")
         return Phraser(client=httpx.Client(transport=httpx.MockTransport(self.handler)))
 
@@ -113,7 +113,7 @@ def test_a_timeout_means_the_template(monkeypatch):
 
 
 def test_the_default_timeout_is_under_a_second(monkeypatch):
-    monkeypatch.setenv("HAANJI_PHRASING", "llm")
+    monkeypatch.setenv("AURA_PHRASING", "llm")
     monkeypatch.setenv("SARVAM_API_KEY", "k")
     assert Phraser()._client.timeout.read == 0.9
     monkeypatch.setenv("PHRASING_TIMEOUT_S", "0.5")
@@ -121,13 +121,13 @@ def test_the_default_timeout_is_under_a_second(monkeypatch):
 
 
 def test_it_is_off_by_default_and_without_a_key(monkeypatch):
-    monkeypatch.delenv("HAANJI_PHRASING", raising=False)
+    monkeypatch.delenv("AURA_PHRASING", raising=False)
     monkeypatch.setenv("SARVAM_API_KEY", "k")
     assert not Phraser().enabled
-    monkeypatch.setenv("HAANJI_PHRASING", "llm")
+    monkeypatch.setenv("AURA_PHRASING", "llm")
     monkeypatch.delenv("SARVAM_API_KEY")
     assert not Phraser().enabled
-    monkeypatch.setenv("HAANJI_PHRASING", "template")
+    monkeypatch.setenv("AURA_PHRASING", "template")
     monkeypatch.setenv("SARVAM_API_KEY", "k")
     assert not Phraser().enabled
 
@@ -214,7 +214,7 @@ def test_a_repeat_question_reuses_the_rewritten_template_and_the_cache_holds_no_
 def test_the_cache_expires(monkeypatch):
     now = [0.0]
     prov = Provider(BALANCE)
-    monkeypatch.setenv("HAANJI_PHRASING", "llm")
+    monkeypatch.setenv("AURA_PHRASING", "llm")
     monkeypatch.setenv("SARVAM_API_KEY", "k")
     ph = Phraser(client=httpx.Client(transport=httpx.MockTransport(prov.handler)), clock=lambda: now[0])
     rt, e, c = verified_call(ph)
@@ -247,7 +247,7 @@ def test_parts_with_different_names_keep_plain_placeholders():
 
 
 def test_state_with_a_phraser_survives_a_serverless_hop(monkeypatch):
-    from haanji import state
+    from aura import state
     prov = Provider(BALANCE)
     rt, e, c = verified_call(prov.phraser(monkeypatch))
     blob = state.dump(rt, e)
@@ -259,15 +259,15 @@ def test_a_call_made_by_the_runtime_has_no_phraser_unless_switched_on(monkeypatc
     rt = Runtime.create(bank=SimulatedCoreBanking(generate()))
     monkeypatch.setenv("SARVAM_API_KEY", "k")
     assert rt.new_call("9000000000")._phraser is None                # the key alone does nothing
-    monkeypatch.setenv("HAANJI_PHRASING", "llm")
+    monkeypatch.setenv("AURA_PHRASING", "llm")
     assert rt.new_call("9000000000")._phraser is not None
-    monkeypatch.setenv("HAANJI_PHRASING", "template")
+    monkeypatch.setenv("AURA_PHRASING", "template")
     assert rt.new_call("9000000000")._phraser is None
 
 
 def test_the_standard_benchmark_pins_template_wording():
     import inspect
 
-    from haanji import cli
+    from aura import cli
     src = inspect.getsource(cli.main)
-    assert 'os.environ["HAANJI_PHRASING"] = "template"' in src
+    assert 'os.environ["AURA_PHRASING"] = "template"' in src

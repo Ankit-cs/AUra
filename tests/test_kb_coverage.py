@@ -3,9 +3,9 @@ import copy
 
 import pytest
 
-from haanji.dialogue.nlu import parse
-from haanji.kb import KnowledgeBase
-from haanji.kb.store import CATEGORIES, KBError, validate
+from aura.dialogue.nlu import parse
+from aura.kb import KnowledgeBase
+from aura.kb.store import CATEGORIES, KBError, validate
 
 KB = KnowledgeBase()
 
@@ -52,7 +52,7 @@ def test_a_card_without_a_source_is_rejected():
     ("home loan eligibility", "home_loan_eligibility"),
 ])
 def test_product_questions_are_answered_with_a_citation(q, card):
-    from haanji.runtime import Runtime
+    from aura.runtime import Runtime
     e = Runtime.create().new_call(None)
     e.greet()
     r = e.handle(q)

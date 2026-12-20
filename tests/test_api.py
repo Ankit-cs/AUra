@@ -1,10 +1,10 @@
 import os
 
-os.environ["HAANJI_LEDGER"] = ":memory:"
+os.environ["AURA_LEDGER"] = ":memory:"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from haanji import api  # noqa: E402
+from aura import api  # noqa: E402
 
 client = TestClient(api.app)
 
@@ -23,7 +23,7 @@ def test_full_call_over_http():
     assert r["move"] == "CONFIRM" and r["tier"] == 2
     r = client.post(f"/api/calls/{cid}/say", json={"text": "haan"}).json()
     assert r["move"] == "ACT"
-    led = client.get(f"/api/calls/{cid}/ledger", headers={"X-HaanJi-State": r["state"]}).json()
+    led = client.get(f"/api/calls/{cid}/ledger", headers={"X-AUra-State": r["state"]}).json()
     assert led["chain_ok"] and code not in str(led["events"])
 
 
@@ -34,7 +34,7 @@ def test_keypad_rejects_non_digits_and_unknown_call():
 
 
 def test_frontend_served():
-    assert "HaanJi" in client.get("/").text
+    assert "AUra" in client.get("/").text
 
 
 def test_voice_turn_with_mocked_sarvam(monkeypatch):
@@ -42,7 +42,7 @@ def test_voice_turn_with_mocked_sarvam(monkeypatch):
 
     import httpx
 
-    from haanji.voice.sarvam import SarvamVoice
+    from aura.voice.sarvam import SarvamVoice
 
     def handler(req):
         if req.url.path == "/speech-to-text":
@@ -56,12 +56,12 @@ def test_voice_turn_with_mocked_sarvam(monkeypatch):
     r = client.post(f"/api/calls/{cid}/speak", files={"audio": ("turn.wav", b"RIFF0000WAVE", "audio/wav")}).json()
     assert r["heard"].startswith("senior") and r["move"] == "ANSWER" and r["audio_b64"]
     assert set(r["timings_ms"]) == {"stt", "engine", "tts"}
-    led = client.get(f"/api/calls/{cid}/ledger", headers={"X-HaanJi-State": r["state"]}).json()
+    led = client.get(f"/api/calls/{cid}/ledger", headers={"X-AUra-State": r["state"]}).json()
     assert any(e["event"] == "latency" for e in led["events"])
 
 
 def test_voice_turn_without_key_is_503(monkeypatch):
-    from haanji.voice.sarvam import SarvamVoice
+    from aura.voice.sarvam import SarvamVoice
     monkeypatch.setattr(api, "voice", SarvamVoice(api_key=""))
     cid = client.post("/api/calls", json={"customer_index": 0}).json()["call_id"]
     assert client.post(f"/api/calls/{cid}/speak", files={"audio": ("t.wav", b"x", "audio/wav")}).status_code == 503
@@ -72,7 +72,7 @@ def test_regional_language_turn_is_reheard_in_translate_mode(monkeypatch):
 
     import httpx
 
-    from haanji.voice.sarvam import SarvamVoice
+    from aura.voice.sarvam import SarvamVoice
     modes = []
 
     def handler(req):
@@ -102,5 +102,5 @@ def test_filler_and_voice_metrics():
     assert f["text"] and f["lang"]
     assert client.post(f"/api/calls/{cid}/metrics", json={"name": "barge_in_stop_ms", "value": 263.4}).status_code == 200
     assert client.post(f"/api/calls/{cid}/metrics", json={"name": "anything", "value": 1}).status_code == 422
-    ev = client.get(f"/api/calls/{cid}/ledger", headers={"X-HaanJi-State": start["state"]}).json()["events"]
+    ev = client.get(f"/api/calls/{cid}/ledger", headers={"X-AUra-State": start["state"]}).json()["events"]
     assert any(e["event"] == "voice_metric" for e in ev)

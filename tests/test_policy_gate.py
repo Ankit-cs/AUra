@@ -1,10 +1,10 @@
 """Deny-path tests for the Policy Gate. The target is zero control violations."""
 import pytest
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.gate.masking import last4
-from haanji.gate.policy import TOOLS, PolicyGate, Tier
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.gate.masking import last4
+from aura.gate.policy import TOOLS, PolicyGate, Tier
 
 
 class Clock:

@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from haanji.runtime import Runtime
-from haanji.voice.sarvam import SarvamError
-from haanji.voice.stream import SttSupervisor, StreamSession, watch_caller
+from aura.runtime import Runtime
+from aura.voice.sarvam import SarvamError
+from aura.voice.stream import SttSupervisor, StreamSession, watch_caller
 
 
 class Tts:
@@ -219,7 +219,7 @@ def test_speaking_up_resets_the_count():
     assert not ended and e.outcome == "caller_away"        # only closed after three more silent stretches
 
 
-def test_the_timer_waits_while_haanji_speaks_and_during_keypad_entry():
+def test_the_timer_waits_while_aura_speaks_and_during_keypad_entry():
     async def go():
         rt, e, out, clock, session, sleep = _watch()
         session._sending = True
@@ -263,7 +263,7 @@ class _Ws:
 
 
 def _events(ws):
-    from haanji.voice.stream import SarvamRealtimeStt
+    from aura.voice.stream import SarvamRealtimeStt
     stt = SarvamRealtimeStt("k")
     stt._ws = ws
 
@@ -296,8 +296,8 @@ class _Voice:
 
 
 def _patch(monkeypatch, scripts):
-    import haanji.api as api
-    import haanji.voice.stream as stream
+    import aura.api as api
+    import aura.voice.stream as stream
     monkeypatch.setattr(api, "voice", _Voice())
     conns = list(scripts)
     made = []
@@ -378,7 +378,7 @@ def test_phone_call_with_a_refused_socket_hears_the_fallback_then_the_line_drops
 
 
 def test_caller_away_shows_in_the_analytics_outcomes_and_is_not_counted_as_resolved():
-    from haanji.ledger.analytics import compute
+    from aura.ledger.analytics import compute
 
     async def go():
         rt, e, out, clock, session, sleep = _watch()

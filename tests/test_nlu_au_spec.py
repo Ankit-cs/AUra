@@ -1,7 +1,7 @@
 """Kinds of request from AU's spec, in our own words (AU's exact wording stays in data/private/)."""
 import pytest
 
-from haanji.dialogue.nlu import parse
+from aura.dialogue.nlu import parse
 
 
 @pytest.mark.parametrize("text,intent", [

@@ -1,6 +1,6 @@
 import pytest
 
-from haanji.dialogue.speech import format_inr, number_words, spoken_amount, spoken_date, spoken_digits
+from aura.dialogue.speech import format_inr, number_words, spoken_amount, spoken_date, spoken_digits
 
 
 @pytest.mark.parametrize("amount,expected", [

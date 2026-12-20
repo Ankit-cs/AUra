@@ -5,7 +5,7 @@ import hmac
 
 from fastapi.testclient import TestClient
 
-from haanji.voice.telephony import TwilioBridge, mobile_from_e164, twiml, valid_signature
+from aura.voice.telephony import TwilioBridge, mobile_from_e164, twiml, valid_signature
 
 
 def test_signature_check():
@@ -52,7 +52,7 @@ def test_dtmf_collects_until_hash():
 
 
 def test_webhook_returns_twiml_and_rejects_bad_signature(monkeypatch):
-    from haanji.api import app
+    from aura.api import app
     c = TestClient(app)
     r = c.post("/telephony/twilio/voice", data={"From": "+919876543210"}, headers={"host": "h.example"})
     assert r.status_code == 200 and "wss://h.example/telephony/twilio/stream" in r.text
@@ -61,7 +61,7 @@ def test_webhook_returns_twiml_and_rejects_bad_signature(monkeypatch):
 
 
 def test_stream_token_roundtrip_expiry_and_tampering():
-    from haanji.voice.telephony import stream_token, valid_stream_token
+    from aura.voice.telephony import stream_token, valid_stream_token
     t = stream_token("secret", now=1000.0)
     assert valid_stream_token("secret", t, now=1000.0 + 60)
     assert not valid_stream_token("secret", t, now=1000.0 + 500)          # expired
@@ -72,7 +72,7 @@ def test_stream_token_roundtrip_expiry_and_tampering():
 
 
 def test_twiml_carries_the_token_as_a_parameter():
-    from haanji.voice.telephony import twiml
+    from aura.voice.telephony import twiml
     assert 'name="token" value="abc"' in twiml("wss://h/s", "+911", "abc")
     assert "token" not in twiml("wss://h/s", "+911")
 

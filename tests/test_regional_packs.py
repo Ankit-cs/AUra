@@ -2,9 +2,9 @@ import re
 
 import pytest
 
-from haanji.dialogue.templates import DEPARTMENTS, PACKS, T, WORDS
-from haanji.kb import KnowledgeBase
-from haanji.lang.packs import load_packs, pack_status
+from aura.dialogue.templates import DEPARTMENTS, PACKS, T, WORDS
+from aura.kb import KnowledgeBase
+from aura.lang.packs import load_packs, pack_status
 
 _PH = re.compile(r"\{(\w+)\}")
 REGIONAL = sorted(load_packs())
@@ -34,7 +34,7 @@ def test_every_knowledge_card_speaks_the_language_and_keeps_its_value(lang):
 
 @pytest.mark.parametrize("lang", REGIONAL)
 def test_pack_never_asks_for_a_secret_aloud(lang):
-    from haanji.gate.masking import contains_secret_request
+    from aura.gate.masking import contains_secret_request
     for key, by_lang in T.items():
         if key not in ("otp_sent", "otp_fail", "secret_warning"):
             assert not contains_secret_request(by_lang[lang]), (lang, key)

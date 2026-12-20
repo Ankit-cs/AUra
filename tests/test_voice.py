@@ -3,7 +3,7 @@ import json
 
 import httpx
 
-from haanji.voice.sarvam import SarvamVoice
+from aura.voice.sarvam import SarvamVoice
 
 
 def fake_client(log):
@@ -38,7 +38,7 @@ def test_transcribe_and_synthesize_request_shape():
 def test_errors_are_raised_not_swallowed():
     import pytest
 
-    from haanji.voice.sarvam import SarvamError
+    from aura.voice.sarvam import SarvamError
     c = httpx.Client(base_url="https://api.sarvam.ai",
                      transport=httpx.MockTransport(lambda r: httpx.Response(429, text="rate limited")))
     with pytest.raises(SarvamError):

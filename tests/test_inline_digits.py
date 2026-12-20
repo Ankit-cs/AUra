@@ -1,10 +1,10 @@
 """A caller who says the last four digits in the same breath as the request is verified with them, once, through the gate.
-Found by the live call benchmark: HaanJi ignored "block my card, last four digits 1362" and asked for them again."""
+Found by the live call benchmark: AUra ignored "block my card, last four digits 1362" and asked for them again."""
 import pytest
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.runtime import Runtime
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.runtime import Runtime
 
 
 def call(no_credit=True):

@@ -1,6 +1,6 @@
 import pytest
 
-from haanji.gate.consent import Answer, classify
+from aura.gate.consent import Answer, classify
 
 YES = ["होय, करा", "हो", "હા, કરી દો", "ਹਾਂਜੀ ਕਰ ਦਿਓ", "হ্যাঁ, করে দিন", "ହଁ", "ஆமாம், செய்யுங்கள்", "అవును",
        "ಹೌದು ಮಾಡಿ", "അതെ", "aama", "avunu"]

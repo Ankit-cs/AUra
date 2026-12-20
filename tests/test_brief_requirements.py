@@ -1,10 +1,10 @@
 """Regression tests from a requirement-by-requirement check of the Track 3 brief (8 Dec 2026)."""
 import pytest
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.dialogue.nlu import extract_slots, parse
-from haanji.kb import KnowledgeBase
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.dialogue.nlu import extract_slots, parse
+from aura.kb import KnowledgeBase
 
 
 @pytest.mark.parametrize("text,card", [
@@ -45,8 +45,8 @@ def test_no_lookalike_kb_answers():
 
 
 def _engine():
-    from haanji.dialogue.engine import CallEngine
-    from haanji.gate import PolicyGate
+    from aura.dialogue.engine import CallEngine
+    from aura.gate import PolicyGate
     bank = SimulatedCoreBanking(generate())
     c = next(c for c in bank._customers.values() if c["fd"] and c["loan"] and c["credit_card"])
     e = CallEngine(PolicyGate(bank), KnowledgeBase(), c["mobile"])
@@ -62,8 +62,8 @@ def test_uncovered_product_question_offers_a_person_without_guessing(text):
 
 
 def test_general_question_from_unregistered_number_is_answered():
-    from haanji.dialogue.engine import CallEngine
-    from haanji.gate import PolicyGate
+    from aura.dialogue.engine import CallEngine
+    from aura.gate import PolicyGate
     e = CallEngine(PolicyGate(SimulatedCoreBanking(generate())), KnowledgeBase(), "9000000000")
     e.greet()
     assert e.handle("what is the personal loan interest rate").move == "ANSWER"

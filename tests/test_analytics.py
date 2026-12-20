@@ -1,6 +1,6 @@
-from haanji.bench import simulate_traffic
-from haanji.ledger import CallLedger
-from haanji.ledger.analytics import compute
+from aura.bench import simulate_traffic
+from aura.ledger import CallLedger
+from aura.ledger.analytics import compute
 
 
 def test_analytics_over_demo_traffic():
@@ -18,9 +18,9 @@ def test_analytics_over_demo_traffic():
 
 
 def test_unresolved_text_is_redacted():
-    from haanji.runtime import Runtime
-    from haanji.bank_sim import SimulatedCoreBanking
-    from haanji.bank_sim.synthetic import generate
+    from aura.runtime import Runtime
+    from aura.bank_sim import SimulatedCoreBanking
+    from aura.bank_sim.synthetic import generate
     rt = Runtime.create(bank=SimulatedCoreBanking(generate()))
     e = rt.new_call(next(iter(rt.bank._customers.values()))["mobile"])
     e.greet()
@@ -32,7 +32,7 @@ def test_unresolved_text_is_redacted():
 def test_analytics_endpoint_and_dashboard():
     from fastapi.testclient import TestClient
 
-    from haanji import api
+    from aura import api
     c = TestClient(api.app)
     c.post("/api/calls", json={"customer_index": 0})
     a = c.get("/api/analytics").json()
@@ -41,7 +41,7 @@ def test_analytics_endpoint_and_dashboard():
 
 
 def test_latency_is_scored_against_sarvams_targets_by_percentile():
-    from haanji.ledger.analytics import latency_status
+    from aura.ledger.analytics import latency_status
     s = latency_status({"stt": {"p50": 100, "p95": 350}, "tts": {"p50": 200, "p95": 500},
                         "first_audio_ms": {"p50": 1500, "p95": 1700}})
     assert s["stt"]["status"] == "good" and s["stt"]["metric"] == "p95"

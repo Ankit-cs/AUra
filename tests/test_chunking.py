@@ -1,4 +1,4 @@
-from haanji.voice.chunking import first_and_rest
+from aura.voice.chunking import first_and_rest
 
 
 def test_first_sentence_then_rest():

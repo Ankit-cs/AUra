@@ -2,12 +2,12 @@ import json
 
 import httpx
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.dialogue.engine import CallEngine
-from haanji.dialogue.llm_nlu import LlmUnderstanding, validate
-from haanji.gate import PolicyGate
-from haanji.kb import KnowledgeBase
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.dialogue.engine import CallEngine
+from aura.dialogue.llm_nlu import LlmUnderstanding, validate
+from aura.gate import PolicyGate
+from aura.kb import KnowledgeBase
 
 
 def llm_returning(payload, seen):

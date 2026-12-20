@@ -1,11 +1,11 @@
-"""Which knowledge base answers: the sample by default, AU's private cards when HAANJI_KB points at them."""
+"""Which knowledge base answers: the sample by default, AU's private cards when AURA_KB points at them."""
 from pathlib import Path
 
 import pytest
 import yaml
 
-from haanji.kb import KnowledgeBase
-from haanji.kb.store import SAMPLE_KB
+from aura.kb import KnowledgeBase
+from aura.kb.store import SAMPLE_KB
 
 AU_KB = Path(__file__).resolve().parents[1] / "data" / "private" / "au_fact_cards.yaml"
 
@@ -22,13 +22,13 @@ def _kb_file(tmp_path, regional_say: bool) -> Path:
 
 
 def test_default_is_the_sample(monkeypatch):
-    monkeypatch.delenv("HAANJI_KB", raising=False)
+    monkeypatch.delenv("AURA_KB", raising=False)
     assert KnowledgeBase().path == SAMPLE_KB
 
 
 def test_env_selects_another_file(monkeypatch, tmp_path):
     p = _kb_file(tmp_path, regional_say=False)
-    monkeypatch.setenv("HAANJI_KB", str(p))
+    monkeypatch.setenv("AURA_KB", str(p))
     assert KnowledgeBase().path == p
 
 
@@ -41,8 +41,8 @@ def test_a_kb_can_refuse_sample_era_regional_sentences(tmp_path):
 
 
 def test_benches_never_follow_the_env(monkeypatch, tmp_path):
-    monkeypatch.setenv("HAANJI_KB", str(_kb_file(tmp_path, regional_say=False)))
-    from haanji import bench
+    monkeypatch.setenv("AURA_KB", str(_kb_file(tmp_path, regional_say=False)))
+    from aura import bench
     assert bench.run_grounding()["numbers_checked"] > 0
     assert bench.bench_kb().path == SAMPLE_KB
 

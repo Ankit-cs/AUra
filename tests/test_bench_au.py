@@ -1,11 +1,11 @@
 """The AU acceptance runner, on synthetic data and a made-up case file (AU's cases stay private)."""
 import yaml
 
-from haanji import bench_au
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.bank_sim.synthetic import generate
-from haanji.kb import KnowledgeBase
-from haanji.kb.store import SAMPLE_KB
+from aura import bench_au
+from aura.bank_sim import SimulatedCoreBanking
+from aura.bank_sim.synthetic import generate
+from aura.kb import KnowledgeBase
+from aura.kb.store import SAMPLE_KB
 
 CASES = {
     "single": [
