@@ -256,7 +256,7 @@ export function FloatingAgent({
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-haanji-state": activeState ?? "",
+          "x-aura-state": activeState ?? "",
         },
         body: JSON.stringify({ text: message }),
       });
@@ -453,7 +453,7 @@ export function FloatingAgent({
         <div className="agent-badge pointer-events-none absolute bottom-auto right-[calc(100%+14px)] top-[-8px] z-0" aria-hidden>
           <span className="flex w-max min-w-[92px] -rotate-2 flex-col items-center rounded-[4px] bg-cleared px-2.5 py-1 text-center font-sans text-[9.5px] font-semibold leading-[1.25] tracking-[0.02em] text-cleared-contrast">
             <span>Ask AUra</span>
-            <span>10+ languages</span>
+            <span>12 AU Bank languages</span>
           </span>
         </div>
       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useId, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +45,7 @@ export function DeskHead({
 }
 
 export function LogoMark({ size = 28, className }: { size?: number; className?: string }) {
+  const uid = useId();
   return (
     <svg
       width={size}
@@ -53,11 +54,29 @@ export function LogoMark({ size = 28, className }: { size?: number; className?: 
       aria-hidden="true"
       className={cn("shrink-0", className)}
     >
-      <path
-        fill="currentColor"
-        fillRule="evenodd"
-        d="M44.46 12.54 Q48 9 51.54 12.54 L83.46 44.46 Q87 48 83.46 51.54 L51.54 84.46 Q48 87 44.46 84.46 L12.54 51.54 Q9 48 12.54 44.46 Z M41 36 A7 7 0 0 1 55 36 L55 60 A7 7 0 0 1 41 60 Z"
-      />
+      <defs>
+        <linearGradient id={`${uid}-b1`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="100%" stopColor="#dde3ea" />
+        </linearGradient>
+        <linearGradient id={`${uid}-b2`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#9ea7ff" />
+          <stop offset="100%" stopColor="#ebd2f7" />
+        </linearGradient>
+        <linearGradient id={`${uid}-b3`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fbe6b4" />
+          <stop offset="100%" stopColor="#f4b89c" />
+        </linearGradient>
+        <linearGradient id={`${uid}-b4`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#c7eed9" />
+          <stop offset="100%" stopColor="#a3d9c1" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="92" height="92" rx="22" fill="#151517" stroke="#2c2c30" strokeWidth="2" />
+      <rect x="21.5" y="36" width="9" height="24" rx="4.5" fill={`url(#${uid}-b1)`} />
+      <rect x="36.5" y="27" width="9" height="42" rx="4.5" fill={`url(#${uid}-b2)`} />
+      <rect x="51.5" y="20" width="9" height="56" rx="4.5" fill={`url(#${uid}-b3)`} />
+      <rect x="66.5" y="35" width="9" height="26" rx="4.5" fill={`url(#${uid}-b4)`} />
     </svg>
   );
 }

@@ -37,7 +37,7 @@ export function AgentsPage({ onEnter }: { onEnter: (view: View) => void }) {
               knowledge-base answers.
             </p>
             <div className="mt-5 border-t border-line pt-3">
-              <ManifestRow left="Speech & Text" right="10+ Indian languages" />
+              <ManifestRow left="Speech & Text" right="12 AU Bank languages" />
               <ManifestRow left="Verification" right="OTP + Debit Last-4" />
               <ManifestRow left="DTMF Keypad" right="4–8 digit input" />
               <ManifestRow left="Knowledge Base" right="FD rates · Branches · FAQs" />

@@ -6,17 +6,19 @@ import { LogoMark } from "./bits";
 import { Landing } from "./landing";
 import { WhyPage } from "./why";
 import { AgentsPage } from "./agents";
+import { TrustPage } from "./trust";
 import { Playground } from "./playground";
 import { ControlRoom } from "./control-room";
 import { SiteFooter } from "./footer";
 import { FloatingAgent } from "./floating-agent";
 
-export type View = "home" | "why" | "agents" | "agent" | "merchant";
+export type View = "home" | "why" | "agents" | "trust" | "agent" | "merchant";
 
 const NAV: { id: View; label: string }[] = [
   { id: "home", label: "Overview" },
   { id: "why", label: "Why" },
   { id: "agents", label: "Agents" },
+  { id: "trust", label: "Benchmark" },
   { id: "agent", label: "Call Counter" },
   { id: "merchant", label: "Control Room" },
 ];
@@ -43,19 +45,24 @@ export function AuraShell() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b border-line bg-paper/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-4 px-5 sm:gap-8 sm:px-8">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-4 px-5 sm:gap-8 sm:px-8">
           <button
             onClick={() => go("home")}
-            className="group flex shrink-0 items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+            className="group flex shrink-0 items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
             aria-label="AUra home"
           >
             <LogoMark
-              size={22}
-              className="text-ink transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] group-hover:rotate-[-90deg]"
+              size={34}
+              className="text-ink transition-transform duration-200 group-hover:scale-105"
             />
-            <span className="font-display text-[16px] font-semibold leading-none tracking-[-0.02em] text-ink">
-              AUra
-            </span>
+            <div className="flex flex-col text-left">
+              <span className="font-display text-[16px] font-semibold leading-tight tracking-[-0.02em] text-ink">
+                AUra
+              </span>
+              <span className="text-[10.5px] leading-tight tracking-[0.03em] text-inksoft">
+                Talk · Transact · Trust
+              </span>
+            </div>
           </button>
 
           <nav className="hidden min-w-0 flex-1 items-center gap-1 md:flex" aria-label="views">
@@ -130,6 +137,7 @@ export function AuraShell() {
           {view === "home" && <Landing onEnter={go} />}
           {view === "why" && <WhyPage onEnter={go} />}
           {view === "agents" && <AgentsPage onEnter={go} />}
+          {view === "trust" && <TrustPage onEnter={go} />}
           {view === "agent" && <Playground />}
           {view === "merchant" && <ControlRoom />}
         </div>

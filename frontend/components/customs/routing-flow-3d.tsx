@@ -27,7 +27,7 @@ const STAGES: StageInfo[] = [
     id: "asr",
     label: "02 · Multilingual ASR",
     latency: "150 ms",
-    detail: "Sarvam Saaras STT + 22 scheduled Indian languages, Hinglish code-switching & phonetic digit normalizer.",
+    detail: "Sarvam Saaras STT + 12 AU Bank languages, Hinglish code-switching & phonetic digit normalizer.",
     role: "SPEECH",
     color: "#9ec8e6",
   },
