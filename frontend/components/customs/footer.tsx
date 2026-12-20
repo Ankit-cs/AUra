@@ -4,6 +4,9 @@ import type { CSSProperties } from "react";
 import { LogoMark } from "./bits";
 import type { View } from "./shell";
 
+const GITHUB_URL = "https://github.com/Ankit-cs/multilingual";
+const GITHUB_SLUG = "Ankit-cs/multilingual";
+
 const BAND_EDGE =
   "M 0 14 C 60 8 120 16 190 12 C 260 8 320 18 400 13 C 470 9 540 17 620 12 C 700 7 770 18 850 13 C 920 9 990 16 1070 11 C 1150 7 1220 18 1300 13 C 1370 9 1450 17 1520 12 C 1560 9 1580 13 1600 11";
 
@@ -93,75 +96,206 @@ function FeltBand() {
   );
 }
 
-const SITE: { label: string; view: View }[] = [
+function GitHubIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z" />
+    </svg>
+  );
+}
+
+const SURFACES: { label: string; view: View }[] = [
   { label: "Overview", view: "home" },
   { label: "Why it exists", view: "why" },
   { label: "Agents", view: "agents" },
+  { label: "Benchmark", view: "trust" },
   { label: "Call Counter", view: "agent" },
   { label: "Control Room", view: "merchant" },
 ];
 
+const TRUST_LINKS: { label: string; view: View }[] = [
+  { label: "Six controls", view: "trust" },
+  { label: "Requirement checklist", view: "trust" },
+  { label: "AUra-Bench", view: "trust" },
+  { label: "PolicyGate tiers", view: "why" },
+];
+
+const GUARANTEES = [
+  {
+    eyebrow: "Every action",
+    badge: "Policy Gate checked",
+    icon: (
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 1.5L2.5 4v4c0 3.4 2.3 5.9 5.5 6.5 3.2-.6 5.5-3.1 5.5-6.5V4L8 1.5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+        <path d="M5.7 8.2l1.6 1.6 3.2-3.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    eyebrow: "Every call record",
+    badge: "AES-256-GCM at rest",
+    icon: (
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
+        <path d="M5.2 7V5a2.8 2.8 0 015.6 0v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    eyebrow: "Every event",
+    badge: "SHA-256 hash chain",
+    icon: (
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M6.5 9.5l3-3M5 11.5l-1.2 1.2a2.1 2.1 0 01-3-3L2 8.5M11 4.5l1.2-1.2a2.1 2.1 0 013 3L14 7.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+];
+
 export function SiteFooter({ onEnter }: { onEnter: (view: View) => void }) {
   return (
-    <footer>
+    <footer className="mt-8 bg-paper">
       <FeltBand />
-      <div className="mx-auto w-full max-w-[1200px] px-5 pb-12 pt-10 sm:px-8">
-        <div className="flex flex-col gap-10 lg:flex-row lg:gap-16">
-          <div className="flex shrink-0 flex-col lg:w-[280px]">
+      <div className="mx-auto w-full max-w-[1200px] px-5 pb-10 pt-10 sm:px-8">
+        {/* Top Columns */}
+        <div className="grid gap-10 lg:grid-cols-[1.35fr_repeat(3,minmax(0,1fr))] lg:gap-12">
+          <div className="flex flex-col justify-between gap-6">
             <div>
               <button
+                type="button"
                 onClick={() => onEnter("home")}
-                className="group flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+                className="group inline-flex items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
                 aria-label="AUra home"
               >
-                <LogoMark
-                  size={18}
-                  className="text-ink/40 transition-colors group-hover:text-ink/70"
-                />
-                <span className="font-display text-[15px] font-semibold leading-none tracking-[-0.02em] text-ink/60 transition-colors group-hover:text-ink">
-                  AUra · AU Bank
-                </span>
+                <LogoMark size={34} className="text-ink transition-transform duration-200 group-hover:scale-105" />
+                <div className="flex flex-col text-left">
+                  <span className="font-display text-[16px] font-semibold leading-tight tracking-[-0.02em] text-ink">
+                    AUra
+                  </span>
+                  <span className="text-[10.5px] leading-tight tracking-[0.03em] text-inksoft">
+                    Talk · Transact · Trust
+                  </span>
+                </div>
               </button>
-              <p className="mt-5 text-[10px] leading-relaxed text-inksoft">
-                AU Small Finance Bank · UC3 Multilingual Inbound Voice Agent
-                <br />
-                Simulated Core Banking — zero live customer funds touched.
+              <p className="mt-4 max-w-[34ch] text-[13px] leading-relaxed text-inksoft">
+                Multilingual inbound voice agent for banking. Built by Team AV for AUreka 2026, Track 3.
               </p>
             </div>
 
-            <div className="mt-auto flex items-center gap-3 pt-8">
-              <span className="inline-flex items-center gap-2 rounded-full border border-ink/[0.08] py-1.5 px-3 font-mono text-[10px] font-medium text-ink/50">
-                SARVAM · FASTAPI · NEXT.JS
+            <div className="flex flex-wrap items-center gap-2.5">
+              <a
+                href={GITHUB_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full border border-line bg-paper2 px-3.5 py-1.5 font-mono text-[11px] text-inksoft transition-colors hover:border-ink/40 hover:text-ink"
+              >
+                <GitHubIcon />
+                <span>{GITHUB_SLUG}</span>
+              </a>
+              <span className="rounded-full border border-line bg-paper2 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-inksoft">
+                SIMULATED CBS
               </span>
             </div>
           </div>
 
-          <nav className="flex flex-1 flex-wrap gap-x-14 gap-y-8" aria-label="footer">
-            <div className="flex flex-col">
-              <span className="mb-1.5 text-[13px] font-medium text-ink/70">Surfaces</span>
-              <div className="flex flex-col gap-1">
-                {SITE.map((l) => (
-                  <button
-                    key={l.label}
-                    onClick={() => onEnter(l.view)}
-                    className="w-fit text-left text-[13px] leading-relaxed text-inksoft transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                  >
-                    {l.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-col">
-              <span className="mb-1.5 text-[13px] font-medium text-ink/70">Policy</span>
-              <div className="flex flex-col gap-1 font-mono text-[11.5px] text-inksoft">
-                <span>Tier 0 → KB &amp; Branch</span>
-                <span>Tier 1 → OTP / Last-4</span>
-                <span>Tier 2 → Card Block / CBS</span>
-                <span>SHA-256 Hash Chain</span>
-              </div>
+          <nav className="flex flex-col" aria-label="Surfaces">
+            <span className="label-caps mb-3 text-ink">Surfaces</span>
+            <div className="flex flex-col gap-2">
+              {SURFACES.map((l) => (
+                <button
+                  key={l.label}
+                  type="button"
+                  onClick={() => onEnter(l.view)}
+                  className="w-fit text-left text-[13px] text-inksoft transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                >
+                  {l.label}
+                </button>
+              ))}
             </div>
           </nav>
+
+          <nav className="flex flex-col" aria-label="Trust">
+            <span className="label-caps mb-3 text-ink">Trust</span>
+            <div className="flex flex-col gap-2">
+              {TRUST_LINKS.map((l) => (
+                <button
+                  key={l.label}
+                  type="button"
+                  onClick={() => onEnter(l.view)}
+                  className="w-fit text-left text-[13px] text-inksoft transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          </nav>
+
+          <div className="flex flex-col">
+            <span className="label-caps mb-3 text-ink">Docs &amp; Code</span>
+            <div className="flex flex-col gap-2 text-[13px] text-inksoft">
+              <a
+                href={GITHUB_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-fit transition-colors hover:text-ink"
+              >
+                GitHub Repository
+              </a>
+              <a
+                href={`${GITHUB_URL}/blob/main/docs/architecture.md`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-fit transition-colors hover:text-ink"
+              >
+                Architecture
+              </a>
+              <a
+                href={`${GITHUB_URL}/blob/main/docs/privacy.md`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-fit transition-colors hover:text-ink"
+              >
+                Privacy Notes
+              </a>
+              <a
+                href={`${GITHUB_URL}/blob/main/docs/requirements.md`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-fit transition-colors hover:text-ink"
+              >
+                Requirements Map
+              </a>
+              <a
+                href={`${GITHUB_URL}/blob/main/docs/sample-audit-trail.md`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-fit transition-colors hover:text-ink"
+              >
+                Sample Audit Trail
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {/* Security Guarantee Strip */}
+        <div className="mt-10 grid gap-4 border-t border-line pt-8 sm:grid-cols-3">
+          {GUARANTEES.map((g) => (
+            <div key={g.badge} className="flex flex-col items-start gap-2">
+              <span className="font-mono text-[11px] text-inksoft">{g.eyebrow}</span>
+              <span className="inline-flex items-center gap-2 rounded-[4px] border border-line bg-card px-3 py-1.5 font-mono text-[11.5px] text-ink">
+                <span className="text-inksoft">{g.icon}</span>
+                {g.badge}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {/* Bottom Copyright Row */}
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-[11.5px] text-inksoft">
+          <span className="font-mono">© 2026 Team AV · AUra</span>
+          <span>
+            Independent AUreka 2026 (Track 3) prototype by Team AV — simulated core banking, no live AU Bank accounts or customer data.
+          </span>
         </div>
       </div>
     </footer>
