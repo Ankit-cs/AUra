@@ -12,19 +12,19 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
-from haanji.gate import PolicyGate, Tier, input_guard
-from haanji.gate.policy import TX_FILTERS
-from haanji.gate.masking import id_kinds, redact
-from haanji.kb import KnowledgeBase
-from haanji.kb.store import Hit
+from aura.gate import PolicyGate, Tier, input_guard
+from aura.gate.policy import TX_FILTERS
+from aura.gate.masking import id_kinds, redact
+from aura.kb import KnowledgeBase
+from aura.kb.store import Hit
 
 from .calc import fd_maturity_estimate
 from .phrasing import Part, Phraser
 from .llm_nlu import MIN_CONFIDENCE, QUEUEABLE, SLOTS, Context, Understanding, allowed_intents
 from .nlu import Parse, card_pause, detect_language, frustration_score, parse, tx_filters
 from .speech import format_inr, spoken_amount, spoken_date, spoken_digits
-from haanji.lang.digits import native_to_ascii, normalize_spoken_digits
-from haanji.lang.registry import LANGS, SPOKEN_BY_TRANSLATION, reply_language
+from aura.lang.digits import native_to_ascii, normalize_spoken_digits
+from aura.lang.registry import LANGS, SPOKEN_BY_TRANSLATION, reply_language
 
 from .templates import DEPARTMENTS, PACKS, T, say, word
 
@@ -210,7 +210,7 @@ _SPOKEN_ORDER = {"mode": ["temporary", "permanent"], "channel": ["ecom", "pos", 
 _OFFERED_DIGITS = re.compile(r"(last|aakhri|akhri|antim)\s*(4|four|chaar|char)|\bdigits?\b|\bank\b|अंक|आखिरी|आख़िरी|અંક|છેલ્લા|अंक", re.I)
 
 
-# Non-answers while HaanJi waits for card digits or a keypad code (first real phone call, 17 Dec 2026).
+# Non-answers while AUra waits for card digits or a keypad code (first real phone call, 17 Dec 2026).
 _CANT_VERIFY = re.compile(
     r"(don'?t|do not|dont)\s+(have|know|remember)|not\s+(with|on)\s+me|(forgot|forget)|no\s+card\s+(with|on)|"
     r"(other|another|different)\s+(way|option)|any\s+other|paas\s+nahi|paas\s+nahin|(nahi|nahin)\s+hai\s+abhi|"
@@ -248,7 +248,7 @@ class CallEngine:
         self._audit = audit or (lambda e, p: None)
         self._fallback = fallback  # optional language-model understanding for 'unknown' turns
         self.s = gate.start_session(caller_mobile)
-        self.lang = "hinglish"          # language of HaanJi's replies (always a complete pack)
+        self.lang = "hinglish"          # language of AUra's replies (always a complete pack)
         self.caller_lang = "hinglish"   # language the caller speaks (any of the registry)
         self._lang_noted = False
         self.awaiting: str | None = None
@@ -278,8 +278,10 @@ class CallEngine:
         self._turn_gate: list[dict] = []
 
     # ================================================================= public API
-    def greet(self) -> Reply:
-        r = self._r("greeting", "GREET")   # includes the recording notice, said before anything is asked
+    def greet(self, lang: str | None = None) -> Reply:
+        if lang in LANGS:                  # the caller chose a language before calling: greet in it
+            self.caller_lang, self.lang = lang, reply_language(lang, PACKS)
+        r = self._in_callers_language(self._r("greeting", "GREET"))   # includes the recording notice
         self._log_reply(r)
         return r
 
@@ -408,7 +410,7 @@ class CallEngine:
         return new
 
     def wants_speech(self, text: str) -> bool:
-        """False while HaanJi waits for the keypad code, has reminded the caller once, and this speech is not about
+        """False while AUra waits for the keypad code, has reminded the caller once, and this speech is not about
         the code (resend, can't, cancel, a person, goodbye). Such speech is usually someone else in the room."""
         if self.awaiting != "otp" or self._wait_tries < 1:
             return True
@@ -872,7 +874,7 @@ class CallEngine:
             key = {"mode": "mode", "channel": "channel", "enabled": "enabled"}[f]
             if s.get(key) is not None:
                 return {key: s[key]}
-            order = _SPOKEN_ORDER[f]  # "the first one" = the first option as HaanJi said it
+            order = _SPOKEN_ORDER[f]  # "the first one" = the first option as AUra said it
             if "ordinal" in s and s["ordinal"] < len(order):
                 return {key: order[s["ordinal"]]}
         return {}
@@ -1090,7 +1092,7 @@ class CallEngine:
         hits = self._kb_hits(text)
         if not hits:
             self.misses += 1
-            # an unmet need: what the caller wanted that HaanJi couldn't answer (redacted)
+            # an unmet need: what the caller wanted that AUra couldn't answer (redacted)
             self._audit("unresolved", {"call_id": self.s.call_id, "text": redact(text), "lang": self.caller_lang})
             if asked and self.misses < 3:
                 # understood as a product question, but approved content doesn't cover it: say so, never guess
@@ -1183,7 +1185,7 @@ class CallEngine:
 
     # ================================================================= utilities
     def gate_consent(self, text: str) -> str:
-        from haanji.gate.consent import classify
+        from aura.gate.consent import classify
         return classify(text).value
 
     def _gate(self, method: str, *args):
@@ -1277,6 +1279,7 @@ class CallEngine:
             self._wait_tries = 0
         self._last_keys = keys
         self.history.append(("agent", r.text))
+        self.last_spoken = r.speak            # what the caller's speaker played (digits as words): echo check
         self._audit("turn", {"call_id": self.s.call_id, "role": "agent", "text": r.text, "move": r.move,
                              "lang": r.lang, "citations": r.citations,
                              **({"translated_from": r.translated_from} if r.translated_from else {})})

@@ -2,7 +2,7 @@
 
 The rules answer first. The model is asked when they return `unknown`, or when the sentence sounds like a correction or
 two requests ("nahi nahi", "aur ... bhi", "sorry I mean"). It receives the caller's sentence after redaction plus a
-small context: the last two things the caller said, what HaanJi asked, what is pending. It never receives customer
+small context: the last two things the caller said, what AUra asked, what is pending. It never receives customer
 data (no balance, card ending, name or number). Only the intents that make sense at this step are offered.
 
 It answers with a small command: {intent, slots, confidence, is_correction, second_intent}. Anything outside the
@@ -10,7 +10,7 @@ fixed lists is discarded. It proposes; the rules, the Policy Gate and the determ
 a tool. Budget: 1.2 s (LLM_TIMEOUT_S); a timeout or an error means the rules result stands.
 
 Any OpenAI-compatible endpoint works (Groq or Gemini free tiers, the organisers' cloud):
-  HAANJI_NLU=hybrid  LLM_BASE_URL=...  LLM_API_KEY=...  LLM_MODEL=...
+  AURA_NLU=hybrid  LLM_BASE_URL=...  LLM_API_KEY=...  LLM_MODEL=...
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ import time
 
 import httpx
 
-from haanji.gate.masking import redact
+from aura.gate.masking import redact
 
 import dataclasses
 from dataclasses import dataclass
@@ -40,7 +40,7 @@ INTENTS = {
     "social_engineering": "asks for someone else's data or to break rules", "goodbye": "ending the call",
     "unknown": "none of these",
 }
-# Only while HaanJi waits for card digits ("auth") or a keypad code ("otp"): what kind of non-answer the caller gave.
+# Only while AUra waits for card digits ("auth") or a keypad code ("otp"): what kind of non-answer the caller gave.
 # None of these can start an action; the engine answers each with fixed, reviewed wording.
 WAITING_INTENTS = {
     "cant_verify": "the caller cannot give the asked detail now (no card or passbook at hand, forgot it), or asks for another way",

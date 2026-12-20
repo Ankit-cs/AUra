@@ -7,14 +7,14 @@ from __future__ import annotations
 
 T: dict[str, dict[str, str]] = {
     "greeting": {
-        "en": "Namaste! Welcome to AU Bank. I'm HaanJi, an AI assistant. This call is recorded for quality and training purposes. You can speak in Hindi, English or Hinglish. How can I help?",
-        "hinglish": "Namaste! AU Bank mein aapka swagat hai. Main HaanJi hoon, ek AI assistant. Yeh call quality aur training ke liye record ki ja rahi hai. Aap Hindi, English ya Hinglish mein baat kar sakte hain. Boliye, kya madad karoon?",
-        "hi": "नमस्ते! AU बैंक में आपका स्वागत है। मैं HaanJi हूँ, एक AI सहायक। यह कॉल गुणवत्ता और प्रशिक्षण के लिए रिकॉर्ड की जा रही है। आप हिंदी, अंग्रेज़ी या हिंग्लिश में बात कर सकते हैं। बताइए, क्या मदद करूँ?",
+        "en": "Namaste! Welcome to AU Bank. I'm AUra, an AI assistant. This call is recorded for quality and training purposes. You can speak in Hindi, English or Hinglish. How can I help?",
+        "hinglish": "Namaste! AU Bank mein aapka swagat hai. Main AUra hoon, ek AI assistant. Yeh call quality aur training ke liye record ki ja rahi hai. Aap Hindi, English ya Hinglish mein baat kar sakte hain. Boliye, kya madad karoon?",
+        "hi": "नमस्ते! AU बैंक में आपका स्वागत है। मैं AUra हूँ, एक AI सहायक। यह कॉल गुणवत्ता और प्रशिक्षण के लिए रिकॉर्ड की जा रही है। आप हिंदी, अंग्रेज़ी या हिंग्लिश में बात कर सकते हैं। बताइए, क्या मदद करूँ?",
     },
     "who_are_you": {
-        "en": "I'm HaanJi, AU Bank's AI voice assistant, not a human. I can connect you to a person any time.",
-        "hinglish": "Main HaanJi hoon, AU Bank ki AI voice assistant, insaan nahi. Aap chahein to kabhi bhi main aapko kisi insaan se jod sakti hoon.",
-        "hi": "मैं HaanJi हूँ, AU बैंक की AI वॉइस सहायक, इंसान नहीं। आप चाहें तो मैं कभी भी आपको किसी इंसान से जोड़ सकती हूँ।",
+        "en": "I'm AUra, AU Bank's AI voice assistant, not a human. I can connect you to a person any time.",
+        "hinglish": "Main AUra hoon, AU Bank ki AI voice assistant, insaan nahi. Aap chahein to kabhi bhi main aapko kisi insaan se jod sakti hoon.",
+        "hi": "मैं AUra हूँ, AU बैंक की AI वॉइस सहायक, इंसान नहीं। आप चाहें तो मैं कभी भी आपको किसी इंसान से जोड़ सकती हूँ।",
     },
     "ask_verify": {
         "en": "Sure. To keep your account safe, please tell me the last four digits of your debit card or savings account.",
@@ -670,7 +670,7 @@ DEPARTMENTS = {
 
 
 def _merge_regional_packs() -> None:
-    from haanji.lang.packs import load_packs
+    from aura.lang.packs import load_packs
     for code, pack in load_packs().items():
         for key, text in pack["templates"].items():
             T.setdefault(key, {})[code] = text

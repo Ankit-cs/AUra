@@ -122,7 +122,7 @@ def spoken_digits(digits: str, lang: str = "en") -> str:
 def spoken_date(iso: str, lang: str = "en") -> str:
     d = date.fromisoformat(iso)
     if lang not in _MONTHS:
-        from haanji.lang.packs import load_packs
+        from aura.lang.packs import load_packs
         months = load_packs().get(lang, {}).get("months")
         if months:
             return f"{d.day} {months[d.month - 1]} {d.year}"

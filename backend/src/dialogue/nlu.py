@@ -9,8 +9,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from haanji.lang.digits import normalize_spoken_digits
-from haanji.lang.registry import detect_indic
+from aura.lang.digits import normalize_spoken_digits
+from aura.lang.registry import detect_indic
 
 from .concepts import infer
 
