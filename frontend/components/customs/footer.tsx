@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { LogoMark } from "./bits";
+import { ThemeToggle } from "./theme";
 import type { View } from "./shell";
 
 const GITHUB_URL = "https://github.com/Ankit-cs/multilingual";
@@ -73,10 +74,10 @@ function FeltBand() {
         </defs>
         <g clipPath="url(#ft-band)">
           <path d={`${BAND_EDGE} L 1600 30 L 0 30 Z`} fill="var(--paper)" />
-          <ellipse cx="240" cy="26" rx="230" ry="20" fill="#a2c0a9" opacity="0.45" filter="url(#ft-soft)" />
-          <ellipse cx="640" cy="28" rx="220" ry="18" fill="#9ec8e6" opacity="0.4" filter="url(#ft-soft)" />
-          <ellipse cx="1010" cy="27" rx="210" ry="18" fill="#c9b6e4" opacity="0.4" filter="url(#ft-soft)" />
-          <ellipse cx="1400" cy="28" rx="230" ry="19" fill="#e7cf9e" opacity="0.42" filter="url(#ft-soft)" />
+          <ellipse cx="240" cy="26" rx="230" ry="20" fill="#682269" opacity="0.48" filter="url(#ft-soft)" />
+          <ellipse cx="640" cy="28" rx="220" ry="18" fill="#ec6423" opacity="0.42" filter="url(#ft-soft)" />
+          <ellipse cx="1010" cy="27" rx="210" ry="18" fill="#8b3a8d" opacity="0.44" filter="url(#ft-soft)" />
+          <ellipse cx="1400" cy="28" rx="230" ry="19" fill="#f48249" opacity="0.42" filter="url(#ft-soft)" />
           <rect x="0" y="0" width="1600" height="30" filter="url(#ft-grain)" opacity="0.08" style={{ mixBlendMode: "multiply" }} />
           <path
             d={BAND_EDGE}
@@ -90,8 +91,8 @@ function FeltBand() {
           />
         </g>
       </svg>
-      <YarnPom id="ft-pom-sage" light="#cfdccf" base="#a2c0a9" dark="#6f8f79" tilt={-8} className="left-6 top-[-9px] sm:left-12" />
-      <YarnPom id="ft-pom-butter" light="#f4e6c2" base="#e7cf9e" dark="#b99a5e" tilt={7} className="right-8 top-[-7px] sm:right-16" />
+      <YarnPom id="ft-pom-plum" light="#a84fa9" base="#682269" dark="#451346" tilt={-8} className="left-6 top-[-9px] sm:left-12" />
+      <YarnPom id="ft-pom-orange" light="#f89763" base="#ec6423" dark="#b3410b" tilt={7} className="right-8 top-[-7px] sm:right-16" />
     </div>
   );
 }
@@ -184,6 +185,7 @@ export function SiteFooter({ onEnter }: { onEnter: (view: View) => void }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              <ThemeToggle />
               <a
                 href={GITHUB_URL}
                 target="_blank"
@@ -193,7 +195,7 @@ export function SiteFooter({ onEnter }: { onEnter: (view: View) => void }) {
                 <GitHubIcon />
                 <span>{GITHUB_SLUG}</span>
               </a>
-              <span className="rounded-full border border-line bg-paper2 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-inksoft">
+              <span className="rounded-full border border-[#ec6423]/50 bg-au-orange-ink px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-au-orange">
                 SIMULATED CBS
               </span>
             </div>
@@ -283,8 +285,8 @@ export function SiteFooter({ onEnter }: { onEnter: (view: View) => void }) {
           {GUARANTEES.map((g) => (
             <div key={g.badge} className="flex flex-col items-start gap-2">
               <span className="font-mono text-[11px] text-inksoft">{g.eyebrow}</span>
-              <span className="inline-flex items-center gap-2 rounded-[4px] border border-line bg-card px-3 py-1.5 font-mono text-[11.5px] text-ink">
-                <span className="text-inksoft">{g.icon}</span>
+              <span className="inline-flex items-center gap-2 rounded-[4px] border border-[#682269]/30 bg-card px-3 py-1.5 font-mono text-[11.5px] text-ink">
+                <span className="text-au-orange">{g.icon}</span>
                 {g.badge}
               </span>
             </div>
@@ -293,7 +295,10 @@ export function SiteFooter({ onEnter }: { onEnter: (view: View) => void }) {
 
         {/* Bottom Copyright Row */}
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-[11.5px] text-inksoft">
-          <span className="font-mono">© 2026 Team AV · AUra</span>
+          <span className="inline-flex items-center gap-2 font-mono text-ink">
+            <span className="h-2 w-2 rounded-full bg-[#ec6423]" aria-hidden="true" />
+            © 2026 Team AV · AUra
+          </span>
           <span>
             Independent AUreka 2026 (Track 3) prototype by Team AV — simulated core banking, no live AU Bank accounts or customer data.
           </span>

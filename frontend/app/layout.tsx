@@ -8,8 +8,15 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#050505",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#050505" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+  ],
 };
+
+/* Applied before first paint so the saved theme never flashes: dark ledger by default,
+   switching to light cleanly when "customs-theme" === "light". */
+const THEME_BOOT = `(function(){try{var t=localStorage.getItem("customs-theme");if(t==="light")document.documentElement.classList.add("light")}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -17,7 +24,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+      </head>
       <body className="antialiased bg-background text-foreground">
         {children}
       </body>

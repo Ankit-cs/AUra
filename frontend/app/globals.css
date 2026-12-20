@@ -46,6 +46,10 @@
   --color-band: var(--band);
   --color-band-ink: var(--band-ink);
   --color-band-contrast: var(--band-contrast);
+  --color-au-plum: var(--au-plum);
+  --color-au-plum-ink: var(--au-plum-ink);
+  --color-au-orange: var(--au-orange);
+  --color-au-orange-ink: var(--au-orange-ink);
 }
 
 :root {
@@ -55,9 +59,14 @@
   --paper: #050505;
   --paper2: #0c0c0c;
   --ink: #f5f5f5;
-  --ink-soft: rgba(245, 245, 245, 0.62);
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.18);
+  --ink-soft: rgba(245, 245, 245, 0.72);
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.2);
+
+  --au-plum: #7b2d7d;
+  --au-plum-ink: rgba(123, 45, 125, 0.18);
+  --au-orange: #ec6423;
+  --au-orange-ink: rgba(236, 100, 35, 0.14);
 
   --cleared: #a2c0a9;
   --cleared-ink: rgba(162, 192, 169, 0.1);
@@ -104,47 +113,52 @@
   --ring: rgba(244, 244, 240, 0.35);
 }
 
-/* Light mode commented out for now — dark mode only
+/* The day ledger: the same desk with the lights on. Toggleable from the footer
+   sun/moon button, persisted in localStorage, applied pre-paint by layout.tsx. */
 html.light {
   color-scheme: light;
 
-  --paper: #ffffff;
-  --paper2: #f5f5f5;
-  --ink: #0a0a0a;
-  --ink-soft: rgba(10, 10, 10, 0.58);
-  --line: rgba(10, 10, 10, 0.1);
-  --line-strong: rgba(10, 10, 10, 0.2);
+  --paper: #fcfbfd;
+  --paper2: #f4f1f8;
+  --ink: #120d17;
+  --ink-soft: rgba(18, 13, 23, 0.78);
+  --line: rgba(104, 34, 105, 0.14);
+  --line-strong: rgba(104, 34, 105, 0.28);
 
-  --cleared: #0f7a4d;
-  --cleared-ink: rgba(15, 122, 77, 0.09);
+  --au-plum: #682269;
+  --au-plum-ink: rgba(104, 34, 105, 0.1);
+  --au-orange: #ec6423;
+  --au-orange-ink: rgba(236, 100, 35, 0.11);
+
+  --cleared: #0a6840;
+  --cleared-ink: rgba(10, 104, 64, 0.1);
   --cleared-contrast: #eef5f0;
-  --refused: #b3492f;
-  --refused-ink: rgba(179, 73, 47, 0.07);
-  --refused-contrast: #f8efe9;
-  --held: #916a1e;
-  --held-ink: rgba(145, 106, 30, 0.07);
+  --refused: #c0391b;
+  --refused-ink: rgba(192, 57, 27, 0.08);
+  --refused-contrast: #fdf0ec;
+  --held: #a84e0d;
+  --held-ink: rgba(236, 100, 35, 0.09);
   --band: #c04a3a;
   --band-ink: rgba(192, 74, 58, 0.1);
   --band-contrast: #fdf1ee;
 
-  --sb-thumb: rgba(10, 10, 10, 0.22);
-  --sb-thumb-hover: rgba(10, 10, 10, 0.4);
-  --card-hover: #fafafa;
-  --selection: rgba(47, 107, 71, 0.14);
+  --sb-thumb: rgba(18, 13, 23, 0.28);
+  --sb-thumb-hover: rgba(18, 13, 23, 0.48);
+  --card-hover: #f7f4fa;
+  --selection: rgba(236, 100, 35, 0.18);
 
-  --di-ink: #0a0a0a;
-  --di-soft: rgba(10, 10, 10, 0.6);
-  --di-line: rgba(10, 10, 10, 0.3);
-  --di-hair: rgba(10, 10, 10, 0.16);
-  --di-fill: rgba(10, 10, 10, 0.03);
-  --di-fill2: rgba(10, 10, 10, 0.045);
+  --di-ink: #120d17;
+  --di-soft: rgba(18, 13, 23, 0.76);
+  --di-line: rgba(104, 34, 105, 0.36);
+  --di-hair: rgba(104, 34, 105, 0.2);
+  --di-fill: rgba(104, 34, 105, 0.04);
+  --di-fill2: rgba(104, 34, 105, 0.07);
 
   --card: #ffffff;
   --popover: #ffffff;
-  --ring: rgba(22, 19, 14, 0.35);
-  --input: rgba(22, 19, 14, 0.25);
+  --ring: rgba(104, 34, 105, 0.35);
+  --input: rgba(18, 13, 23, 0.28);
 }
-*/
 
 @layer base {
   * {
@@ -185,7 +199,7 @@ html.light {
   }
 
   .label-caps {
-    @apply font-mono text-[10.5px] font-medium uppercase tracking-[0.1em] text-inksoft;
+    @apply font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-inksoft;
   }
 
   .tnum {

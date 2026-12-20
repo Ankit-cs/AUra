@@ -247,12 +247,13 @@ export function ManifestRow({
   );
 }
 
-export type InkVariant = "ink" | "cleared" | "refused";
+export type InkVariant = "ink" | "cleared" | "refused" | "au";
 
 const INK_VARIANTS: Record<InkVariant, string> = {
   ink: "border-transparent bg-ink text-paper hover:bg-ink/90",
   cleared: "border-cleared/60 bg-cleared text-cleared-contrast hover:brightness-110",
   refused: "border-refused/60 bg-refused text-refused-contrast hover:brightness-110",
+  au: "border-transparent bg-[#682269] text-white hover:bg-[#521b54]",
 };
 
 export function InkButton({

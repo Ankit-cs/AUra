@@ -1109,8 +1109,8 @@ export function Playground() {
                   className={cn(
                     "rounded-[4px] border px-2.5 py-1.5 font-mono text-[11.5px] transition-colors",
                     isSelected
-                      ? "border-ink bg-ink font-medium text-paper"
-                      : "border-line2 bg-paper2 text-inksoft hover:border-ink/40 hover:text-ink"
+                      ? "border-[#682269] bg-[#682269] font-medium text-white shadow-xs"
+                      : "border-line2 bg-paper2 text-inksoft hover:border-[#682269]/50 hover:text-ink"
                   )}
                 >
                   {c.first_name} · {c.mobile_masked}
@@ -1118,16 +1118,16 @@ export function Playground() {
               );
             })}
           </div>
-          <InkButton onClick={() => void startCall(selectedIdx)} disabled={busy} arrow>
+          <InkButton variant="au" onClick={() => void startCall(selectedIdx)} disabled={busy} arrow>
             {callId ? "New call" : "Dial AUra"}
           </InkButton>
         </div>
 
         {/* Testing Verification Hint + Voice Engine */}
         <div className="grid gap-3 border-t border-line pt-3 lg:grid-cols-[1fr_auto]">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-dashed border-held/45 bg-held-ink/40 px-3.5 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-dashed border-[#ec6423]/55 bg-au-orange-ink px-3.5 py-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-[3px] bg-held px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-paper">
+              <span className="rounded-[3px] bg-[#ec6423] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-white">
                 testing only
               </span>
               <span className="text-[12px] text-inksoft">
@@ -1189,8 +1189,8 @@ export function Playground() {
                 className={cn(
                   "rounded-[3px] border px-2.5 py-1 font-mono text-[11px] transition-colors",
                   activeLang === l.code
-                    ? "border-ink/40 bg-ink text-paper"
-                    : "border-line2 bg-paper2 text-inksoft hover:text-ink"
+                    ? "border-[#682269] bg-[#682269] font-medium text-white"
+                    : "border-line2 bg-paper2 text-inksoft hover:border-[#682269]/45 hover:text-ink"
                 )}
               >
                 {l.label}

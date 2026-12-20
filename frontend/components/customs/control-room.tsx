@@ -253,7 +253,7 @@ export function ControlRoom() {
                   onClick={() => setFilter(f)}
                   className={cn(
                     "rounded-[3px] px-2.5 py-1 font-mono text-[10.5px] uppercase transition-colors",
-                    filter === f ? "bg-ink text-paper" : "text-inksoft hover:text-ink"
+                    filter === f ? "bg-[#682269] font-medium text-white" : "text-inksoft hover:text-ink"
                   )}
                 >
                   {f}
@@ -294,6 +294,7 @@ export function ControlRoom() {
                     <div className="flex items-center gap-2">
                       {item.status === "queued" && (
                         <InkButton
+                          variant="au"
                           onClick={() => void actOnCall(item.call_id, "accept")}
                           disabled={busyId === item.call_id}
                           className="h-8 px-3 text-[12px]"

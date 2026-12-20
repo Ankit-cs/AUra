@@ -12,6 +12,7 @@ interface StageInfo {
   detail: string;
   role: string;
   color: string;
+  lightColor: string;
 }
 
 const STAGES: StageInfo[] = [
@@ -22,6 +23,7 @@ const STAGES: StageInfo[] = [
     detail: "16 kHz PCM WebSocket / Exotel SIP ingress with WebRTC AEC3 noise suppression and Silero VAD.",
     role: "TELEPHONY",
     color: "#a2c0a9",
+    lightColor: "#0f7a4d",
   },
   {
     id: "asr",
@@ -30,6 +32,7 @@ const STAGES: StageInfo[] = [
     detail: "Sarvam Saaras STT + 12 AU Bank languages, Hinglish code-switching & phonetic digit normalizer.",
     role: "SPEECH",
     color: "#9ec8e6",
+    lightColor: "#2563eb",
   },
   {
     id: "gate",
@@ -38,6 +41,7 @@ const STAGES: StageInfo[] = [
     detail: "Deterministic Tier 0 → Tier 1 (OTP) → Tier 2 (OTP + Last-4) authorization, consent & PII masking.",
     role: "CONTROL",
     color: "#d6a251",
+    lightColor: "#916a1e",
   },
   {
     id: "cbs",
@@ -46,6 +50,7 @@ const STAGES: StageInfo[] = [
     detail: "Grounded KB answers, Simulated CBS read/write actions, or P0/P1/P2 warm handoff to Human Desk.",
     role: "EXECUTION",
     color: "#a2c0a9",
+    lightColor: "#0f7a4d",
   },
   {
     id: "tts",
@@ -54,12 +59,22 @@ const STAGES: StageInfo[] = [
     detail: "Clause-by-clause Sarvam Bulbul / Gemini TTS with barge-in flush and SHA-256 hash-chained audit.",
     role: "EGRESS",
     color: "#c9b6e4",
+    lightColor: "#6d28d9",
   },
 ];
 
 export function RoutingFlow3D() {
   const mountRef = useRef<HTMLDivElement>(null);
   const [activeIdx, setActiveIdx] = useState(2);
+  const [isLight, setIsLight] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setIsLight(document.documentElement.classList.contains("light"));
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -95,7 +110,7 @@ export function RoutingFlow3D() {
 
       const geo = new THREE.OctahedronGeometry(idx === activeIdx ? 0.44 : 0.34, 0);
       const mat = new THREE.MeshBasicMaterial({
-        color: s.color,
+        color: isLight ? s.lightColor : s.color,
         wireframe: idx !== activeIdx,
       });
       const mesh = new THREE.Mesh(geo, mat);
@@ -105,11 +120,11 @@ export function RoutingFlow3D() {
     });
 
     const lineGeo = new THREE.BufferGeometry().setFromPoints(linePoints);
-    const lineMat = new THREE.LineBasicMaterial({ color: 0x666666, transparent: true, opacity: 0.5 });
+    const lineMat = new THREE.LineBasicMaterial({ color: isLight ? 0x999999 : 0x666666, transparent: true, opacity: 0.6 });
     scene.add(new THREE.Line(lineGeo, lineMat));
 
     const pulseGeo = new THREE.SphereGeometry(0.1, 12, 12);
-    const pulseMat = new THREE.MeshBasicMaterial({ color: 0xa2c0a9 });
+    const pulseMat = new THREE.MeshBasicMaterial({ color: isLight ? 0x0f7a4d : 0xa2c0a9 });
     const pulse = new THREE.Mesh(pulseGeo, pulseMat);
     scene.add(pulse);
 
@@ -143,7 +158,7 @@ export function RoutingFlow3D() {
       window.removeEventListener("resize", onResize);
       renderer.dispose();
     };
-  }, [activeIdx]);
+  }, [activeIdx, isLight]);
 
   const active = STAGES[activeIdx];
 

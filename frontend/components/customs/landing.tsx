@@ -270,7 +270,7 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
         <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,29rem)] lg:gap-6">
           <div>
             <p className="label-caps">
-              au small finance bank · uc3 multilingual voice · {stats.backendLive ? "backend connected" : "simulated cbs"}
+              <span className="text-au-orange">au small finance bank</span> · uc3 multilingual voice · {stats.backendLive ? "backend connected" : "simulated cbs"}
             </p>
             <h1 className="mt-6 max-w-[15ch] font-display text-[clamp(44px,7.4vw,88px)] font-semibold leading-[0.98] tracking-[-0.035em] text-ink">
               Banking can finally listen.
@@ -283,7 +283,7 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
               written to a hash-chained ledger with seamless human escalation.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
-              <InkButton onClick={() => onEnter("agent")} ariaLabel="enter the call counter" arrow className="h-11 px-5 text-[14px]">
+              <InkButton variant="au" onClick={() => onEnter("agent")} ariaLabel="enter the call counter" arrow className="h-11 px-5 text-[14px]">
                 Enter the call counter
               </InkButton>
               <GhostButton onClick={() => onEnter("merchant")} ariaLabel="open the control room" variant="ink" className="h-11 px-5">
@@ -298,7 +298,7 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
                 className="h-11 px-5"
               >
                 <span className="inline-flex items-center gap-2">
-                  <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                  <svg width="11" height="11" viewBox="0 0 12 12" fill="#ec6423" aria-hidden="true">
                     <path d="M2.5 1.8L10 6L2.5 10.2V1.8Z" />
                   </svg>
                   Live demo
@@ -336,10 +336,10 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
               key={j.label}
               type="button"
               onClick={() => onEnter(j.view)}
-              className="group flex items-center justify-between gap-2 rounded-[4px] border border-line bg-card px-3.5 py-2.5 text-left transition-colors hover:border-ink/40 hover:bg-paper2"
+              className="group flex items-center justify-between gap-2 rounded-[4px] border border-line bg-card px-3.5 py-2.5 text-left transition-colors hover:border-[#682269]/60 hover:bg-paper2"
             >
               <span className="text-[12.5px] font-medium text-ink">{j.label}</span>
-              <span className="font-mono text-[10px] uppercase text-inksoft transition-colors group-hover:text-ink">
+              <span className="font-mono text-[10px] uppercase text-inksoft transition-colors group-hover:text-au-orange">
                 {j.tag} →
               </span>
             </button>
@@ -463,10 +463,10 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
               key={c.step}
               className={cn(
                 "p-5",
-                c.highlight ? "bg-held-ink/60" : "bg-card"
+                c.highlight ? "bg-au-plum-ink" : "bg-card"
               )}
             >
-              <div className={cn("font-mono text-[10.5px] uppercase", c.highlight ? "text-held" : "text-inksoft")}>
+              <div className={cn("font-mono text-[10.5px] font-semibold uppercase", c.highlight ? "text-au-orange" : "text-inksoft")}>
                 {c.step}
               </div>
               <h3 className="mt-1.5 font-display text-[17px] font-semibold text-ink">{c.title}</h3>
@@ -490,7 +490,7 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
                 onClick={() => setJourneyFilter(tab)}
                 className={cn(
                   "rounded-[3px] px-2.5 py-1 font-mono text-[10.5px] uppercase transition-colors",
-                  journeyFilter === tab ? "bg-ink text-paper" : "text-inksoft hover:text-ink"
+                  journeyFilter === tab ? "bg-[#682269] font-medium text-white" : "text-inksoft hover:text-ink"
                 )}
               >
                 {tab}
@@ -504,7 +504,7 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
               key={j.quote}
               type="button"
               onClick={() => onEnter(j.category === "Transfer" ? "merchant" : "agent")}
-              className="doc flex h-full flex-col justify-between p-5 text-left transition-colors hover:border-ink/40"
+              className="doc flex h-full flex-col justify-between p-5 text-left transition-colors hover:border-[#682269]/60"
             >
               <div>
                 <Stamp kind={j.stamp} animate={false}>{j.category}</Stamp>
@@ -513,7 +513,7 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
                 </p>
                 <p className="mt-2 text-[12.5px] leading-relaxed text-inksoft">{j.detail}</p>
               </div>
-              <span className="mt-4 font-mono text-[10.5px] text-inksoft">
+              <span className="mt-4 font-mono text-[10.5px] text-au-orange">
                 Open in {j.category === "Transfer" ? "Control Room" : "Call Counter"} →
               </span>
             </button>
@@ -550,7 +550,7 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
               <div className="card-lift h-full rounded-[4px] p-5">
                 <div className="flex items-center justify-between">
                   <span className="font-display text-[17px] font-semibold tracking-[-0.02em] text-ink">{l.name}</span>
-                  <span className="font-mono text-[11px] text-inksoft">{l.pack}</span>
+                  <span className="font-mono text-[11px] font-semibold text-au-orange">{l.pack}</span>
                 </div>
                 <p className="mt-2 text-[13px] text-inksoft">{l.script}</p>
               </div>

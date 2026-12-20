@@ -125,8 +125,8 @@ export function TrustPage({ onEnter }: { onEnter: (view: View) => void }) {
             <div className="label-caps">1 · model proposes</div>
             <p className="mt-2 text-[13px] text-ink">Block the caller&apos;s debit card ending 7742</p>
           </div>
-          <div className="rounded-[4px] border border-held/40 bg-held-ink p-4">
-            <div className="label-caps text-held">2 · policy gate checks</div>
+          <div className="rounded-[4px] border border-[#682269]/45 bg-au-plum-ink p-4">
+            <div className="label-caps text-au-orange">2 · policy gate checks</div>
             <p className="mt-2 text-[13px] text-ink">
               Verified Tier 2? Yes · Consent token spent on clear &ldquo;haan&rdquo;? Yes · Caller&apos;s own card? Yes
             </p>
@@ -181,7 +181,7 @@ export function TrustPage({ onEnter }: { onEnter: (view: View) => void }) {
                   onClick={() => setFilter(f)}
                   className={cn(
                     "rounded-[3px] px-2.5 py-1 font-mono text-[10.5px] uppercase transition-colors",
-                    filter === f ? "bg-ink text-paper" : "text-inksoft hover:text-ink"
+                    filter === f ? "bg-[#682269] font-medium text-white" : "text-inksoft hover:text-ink"
                   )}
                 >
                   {f}
@@ -212,7 +212,7 @@ export function TrustPage({ onEnter }: { onEnter: (view: View) => void }) {
                   type="button"
                   onClick={() => toggleGroup(group.area)}
                   aria-expanded={isOpen}
-                  className="grid w-full items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-white/[0.03] sm:grid-cols-[minmax(220px,1.05fr)_minmax(240px,1.4fr)_110px_84px] sm:gap-3 sm:px-5"
+                  className="grid w-full items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-ink/[0.035] sm:grid-cols-[minmax(220px,1.05fr)_minmax(240px,1.4fr)_110px_84px] sm:gap-3 sm:px-5"
                 >
                   <div className="flex items-center gap-2.5">
                     <span
@@ -253,7 +253,7 @@ export function TrustPage({ onEnter }: { onEnter: (view: View) => void }) {
                     {group.items.map((r, idx) => (
                       <div
                         key={`${group.area}-${idx}`}
-                        className="grid items-baseline gap-2 py-2.5 pl-9 pr-4 transition-colors hover:bg-white/[0.025] sm:grid-cols-[minmax(200px,1.05fr)_minmax(240px,1.4fr)_110px_84px] sm:gap-3 sm:pl-12 sm:pr-5"
+                        className="grid items-baseline gap-2 py-2.5 pl-9 pr-4 transition-colors hover:bg-ink/[0.025] sm:grid-cols-[minmax(200px,1.05fr)_minmax(240px,1.4fr)_110px_84px] sm:gap-3 sm:pl-12 sm:pr-5"
                       >
                         <div className="relative flex items-baseline gap-2.5">
                           <span
@@ -403,7 +403,7 @@ export function TrustPage({ onEnter }: { onEnter: (view: View) => void }) {
       </section>
 
       <div className="flex flex-wrap gap-3 border-t border-line pt-8">
-        <InkButton onClick={() => onEnter("agent")} arrow>
+        <InkButton variant="au" onClick={() => onEnter("agent")} arrow>
           Open Call Counter
         </InkButton>
         <GhostButton onClick={() => onEnter("merchant")} variant="ink">

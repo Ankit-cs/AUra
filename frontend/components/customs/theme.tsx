@@ -4,10 +4,14 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 const NIGHT_THEME_COLOR = "#050505";
-const DAY_THEME_COLOR = "#faf9f7";
+const DAY_THEME_COLOR = "#ffffff";
 
 export function ThemeToggle({ className }: { className?: string }) {
   const [light, setLight] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    setLight(document.documentElement.classList.contains("light"));
+  }, []);
 
   const toggle = () => {
     const root = document.documentElement;
@@ -31,8 +35,8 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label={light === null ? "Switch color theme" : light ? "Switch to dark mode" : "Switch to light mode"}
       title={light === null ? "Switch color theme" : light ? "Switch to dark mode" : "Switch to light mode"}
       className={cn(
-        "flex size-7 items-center justify-center rounded-full text-ink/40 transition-colors duration-200",
-        "hover:text-ink/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
+        "flex size-8 items-center justify-center rounded-full border border-line bg-paper2 text-inksoft transition-colors duration-200",
+        "hover:border-ink/40 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
         className
       )}
     >

@@ -44,7 +44,7 @@ export function AgentsPage({ onEnter }: { onEnter: (view: View) => void }) {
             </div>
           </div>
           <div className="mt-6 pt-2">
-            <InkButton onClick={() => onEnter("agent")} arrow>
+            <InkButton variant="au" onClick={() => onEnter("agent")} arrow>
               Open Call Counter
             </InkButton>
           </div>

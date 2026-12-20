@@ -329,7 +329,7 @@ export function CallProofSection() {
                   type="button"
                   onClick={() => toggleCall(c.callId)}
                   aria-expanded={isOpen}
-                  className="grid w-full items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-white/[0.03] sm:grid-cols-[minmax(220px,1.4fr)_86px_70px_96px_112px_98px] sm:gap-3 sm:px-5"
+                  className="grid w-full items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-ink/[0.035] sm:grid-cols-[minmax(220px,1.4fr)_86px_70px_96px_112px_98px] sm:gap-3 sm:px-5"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
@@ -452,7 +452,7 @@ export function CallProofPill({ onEnter }: { onEnter: (view: View) => void }) {
     <div
       role="status"
       aria-label="5-call and Twilio webhook verification banner"
-      className="fixed bottom-4 left-4 right-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-2.5 rounded-full border border-line-strong bg-[#111216]/95 px-4 py-2 text-[12px] text-ink shadow-2xl backdrop-blur-md sm:right-auto sm:max-w-[760px]"
+      className="fixed bottom-4 left-4 right-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-2.5 rounded-full border border-line2 bg-card/95 px-4 py-2 text-[12px] text-ink shadow-xl backdrop-blur-md md:left-1/2 md:right-auto md:-translate-x-1/2 md:max-w-[780px]"
     >
       <span className="relative flex size-2.5 shrink-0 items-center justify-center" aria-hidden="true">
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cleared opacity-50" />
@@ -469,7 +469,7 @@ export function CallProofPill({ onEnter }: { onEnter: (view: View) => void }) {
       <button
         type="button"
         onClick={openProof}
-        className="shrink-0 font-medium text-[#f4b89c] underline decoration-[#f4b89c]/60 underline-offset-4 transition-colors hover:text-ink"
+        className="shrink-0 font-semibold text-au-orange underline decoration-au-orange/60 underline-offset-4 transition-colors hover:text-ink"
       >
         See every call
       </button>
@@ -478,7 +478,7 @@ export function CallProofPill({ onEnter }: { onEnter: (view: View) => void }) {
         type="button"
         onClick={() => setDismissed(true)}
         aria-label="Dismiss verification popup"
-        className="ml-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-inksoft transition-colors hover:bg-white/10 hover:text-ink"
+        className="ml-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-inksoft transition-colors hover:bg-ink/10 hover:text-ink"
       >
         <svg viewBox="0 0 12 12" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
           <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />

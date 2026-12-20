@@ -75,15 +75,15 @@ export function AuraShell() {
                 aria-label={`view ${n.label}`}
                 className={cn(
                   "relative h-9 shrink-0 px-2.5 text-[13px] tracking-[-0.01em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
-                  view === n.id ? "text-ink" : "text-inksoft hover:text-ink"
+                  view === n.id ? "font-semibold text-ink" : "text-inksoft hover:text-ink"
                 )}
               >
                 {n.label}
                 <span
                   aria-hidden
                   className={cn(
-                    "absolute inset-x-2.5 bottom-[2px] h-[1.5px] rounded-full transition-all duration-200",
-                    view === n.id ? "bg-ink opacity-100" : "bg-ink opacity-0"
+                    "absolute inset-x-2.5 bottom-[2px] h-[2px] rounded-full transition-all duration-200",
+                    view === n.id ? "bg-au-orange opacity-100" : "bg-au-orange opacity-0"
                   )}
                 />
               </button>

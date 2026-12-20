@@ -40,7 +40,7 @@ export function WhyPage({ onEnter }: { onEnter: (view: View) => void }) {
         ].map((item, i) => (
           <Reveal key={item.n} delay={i * 70} className="bg-paper">
             <div className="card-lift h-full rounded-[4px] p-6">
-              <div className="font-mono text-[11px] text-inksoft">{item.n}</div>
+              <div className="font-mono text-[11px] font-semibold text-au-orange">{item.n}</div>
               <h2 className="mt-2 font-display text-[19px] font-semibold tracking-[-0.02em] text-ink">
                 {item.title}
               </h2>
@@ -51,7 +51,7 @@ export function WhyPage({ onEnter }: { onEnter: (view: View) => void }) {
       </div>
 
       <div className="flex flex-wrap gap-3 border-t border-line pt-8">
-        <InkButton onClick={() => onEnter("agent")} arrow>
+        <InkButton variant="au" onClick={() => onEnter("agent")} arrow>
           Try the call counter
         </InkButton>
         <GhostButton onClick={() => onEnter("merchant")} variant="ink">
