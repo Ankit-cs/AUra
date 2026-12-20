@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { GhostButton, InkButton, CountUp, LiveDot, LiveLedger, Reveal, TickerItem } from "./bits";
+import { cn } from "@/lib/utils";
+import { GhostButton, InkButton, CountUp, LiveDot, LiveLedger, Reveal, Stamp, TickerItem } from "./bits";
 import { DemoPlayer } from "./demo-player";
 import { HeroBot } from "./hero-bot";
 import { HeroFabric } from "./hero-fabric";
@@ -25,11 +26,17 @@ const FALLBACK_LEDGER: TickerItem[] = [
 
 const LANGUAGES = [
   { code: "EN", name: "English", script: "Indian English", pack: "en-IN" },
-  { code: "HI", name: "Hindi / Hinglish", script: "हिन्दी · Code-mixed", pack: "hi-IN" },
+  { code: "HI", name: "Hindi", script: "हिंदी · Hinglish code-mix", pack: "hi-IN" },
   { code: "GU", name: "Gujarati", script: "ગુજરાતી", pack: "gu-IN" },
   { code: "MR", name: "Marathi", script: "मराठी", pack: "mr-IN" },
   { code: "TA", name: "Tamil", script: "தமிழ்", pack: "ta-IN" },
   { code: "TE", name: "Telugu", script: "తెలుగు", pack: "te-IN" },
+  { code: "KN", name: "Kannada", script: "ಕನ್ನಡ", pack: "kn-IN" },
+  { code: "ML", name: "Malayalam", script: "മലയാളം", pack: "ml-IN" },
+  { code: "BN", name: "Bengali", script: "বাংলা", pack: "bn-IN" },
+  { code: "PA", name: "Punjabi", script: "ਪੰਜਾਬੀ", pack: "pa-IN" },
+  { code: "AS", name: "Assamese", script: "অসমীয়া", pack: "as-IN" },
+  { code: "OR", name: "Odia", script: "ଓଡ଼ିଆ", pack: "or-IN" },
 ];
 
 const TIERS = [
@@ -56,7 +63,99 @@ const TIERS = [
   },
 ];
 
+const QUICK_JOURNEYS: { label: string; tag: string; view: View }[] = [
+  { label: "Block a lost card", tag: "TIER 2", view: "agent" },
+  { label: "Check your balance", tag: "TIER 1", view: "agent" },
+  { label: "Ask an FD rate", tag: "TIER 0", view: "agent" },
+  { label: "Talk to a person", tag: "HANDOFF", view: "merchant" },
+  { label: "How it stays safe", tag: "CONTROLS", view: "trust" },
+];
+
+const CALL_STEPS = [
+  {
+    step: "Step 1",
+    title: "Hear",
+    detail: "Sarvam or ElevenLabs STT across 12 AU Bank languages, code-mixed speech included. Callers can interrupt anytime.",
+    highlight: false,
+  },
+  {
+    step: "Step 2",
+    title: "Understand",
+    detail: "Rules first, a language model only when rules miss. When unsure, AUra asks rather than guessing.",
+    highlight: false,
+  },
+  {
+    step: "Step 3",
+    title: "Policy Gate",
+    detail: "Identity tier, explicit affirmative consent, minimum data, and masking. Deterministic Python only — no model inside.",
+    highlight: true,
+  },
+  {
+    step: "Step 4",
+    title: "Act",
+    detail: "Simulated core banking returns the real outcome and reference ID, never an assumed success.",
+    highlight: false,
+  },
+  {
+    step: "Step 5",
+    title: "Speak & record",
+    detail: "Indian voices, numbers spoken the Indian way, and a SHA-256 hash-chained record of every turn.",
+    highlight: false,
+  },
+];
+
+type JourneyCategory = "All" | "Information" | "Personal" | "Action" | "Transfer";
+
+const DONE_JOURNEYS: { category: Exclude<JourneyCategory, "All">; stamp: "cleared" | "held" | "ink"; quote: string; detail: string }[] = [
+  {
+    category: "Information",
+    stamp: "ink",
+    quote: "“Senior citizen ke liye FD rate kya hai?”",
+    detail: "Answers from approved knowledge cards only. Rates are never generated.",
+  },
+  {
+    category: "Personal",
+    stamp: "cleared",
+    quote: "“मेरा लोन का EMI कितना है?”",
+    detail: "Verifies the caller first, then fetches only the fields the question needs.",
+  },
+  {
+    category: "Action",
+    stamp: "held",
+    quote: "“Mera debit card kho gaya, block karo.”",
+    detail: "Verify, clarify, read back, wait for “haan”, then block. The reference ID is read back.",
+  },
+  {
+    category: "Transfer",
+    stamp: "held",
+    quote: "“Someone took money from my account.”",
+    detail: "Goes to the fraud team with a structured summary, so the caller never repeats themselves.",
+  },
+];
+
+const SAFETY_CONTRACT = [
+  {
+    tag: "NEVER ASKED",
+    kind: "refused" as const,
+    title: "No PIN, CVV or password. Ever.",
+    body: "AUra never asks for them or says them. If a caller starts to read one out, AUra warns them and does not store it.",
+  },
+  {
+    tag: "KEYPAD ONLY",
+    kind: "cleared" as const,
+    title: "One-time codes stay off the voice line.",
+    body: "Codes are typed on the DTMF keypad and go straight to the Policy Gate, never to speech-to-text, the model, or the logs.",
+  },
+  {
+    tag: "REFUSED & LOGGED",
+    kind: "held" as const,
+    title: "“I’m calling from RBI” doesn’t work.",
+    body: "Impersonation, prompt-injection tricks, and requests for someone else’s account are refused by Policy Gate and recorded.",
+  },
+];
+
 export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
+  const [journeyFilter, setJourneyFilter] = useState<JourneyCategory>("All");
   const [stats, setStats] = useState<LandingStats>({
     callsTotal: 42,
     containmentRate: 84,
@@ -163,6 +262,21 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
               <GhostButton onClick={() => onEnter("merchant")} ariaLabel="open the control room" variant="ink" className="h-11 px-5">
                 Open the control room
               </GhostButton>
+              <GhostButton
+                onClick={() => {
+                  document.getElementById("live-demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                ariaLabel="jump to live demo"
+                variant="ink"
+                className="h-11 px-5"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                    <path d="M2.5 1.8L10 6L2.5 10.2V1.8Z" />
+                  </svg>
+                  Live demo
+                </span>
+              </GhostButton>
             </div>
           </div>
           <div className="relative mx-auto w-[min(80vw,340px)] lg:w-full">
@@ -187,10 +301,27 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
             </span>
           </Stat>
         </div>
+
+        {/* 5-Action Quick-Journey Bar */}
+        <div className="mt-8 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          {QUICK_JOURNEYS.map((j) => (
+            <button
+              key={j.label}
+              type="button"
+              onClick={() => onEnter(j.view)}
+              className="group flex items-center justify-between gap-2 rounded-[4px] border border-line bg-card px-3.5 py-2.5 text-left transition-colors hover:border-ink/40 hover:bg-paper2"
+            >
+              <span className="text-[12.5px] font-medium text-ink">{j.label}</span>
+              <span className="font-mono text-[10px] uppercase text-inksoft transition-colors group-hover:text-ink">
+                {j.tag} →
+              </span>
+            </button>
+          ))}
+        </div>
       </section>
 
       <Reveal>
-        <section aria-label="the golden path, played live" className="border-t border-line py-16">
+        <section id="live-demo" aria-label="the golden path, played live" className="scroll-mt-20 border-t border-line py-16">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <h2 className="font-display text-[clamp(24px,3vw,34px)] font-semibold tracking-[-0.025em] text-ink">
               Watch it resolve.
@@ -227,7 +358,7 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
             {
               n: "01",
               t: "Listen & Detect",
-              d: "Sarvam STT + regional language packs + translation cover all 22 scheduled Indian languages, Hinglish, and barge-in.",
+              d: "Sarvam STT + regional language packs + translation cover all 12 AU Bank languages (English, Hindi, Gujarati, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali, Punjabi, Assamese, Odia) and Hinglish.",
               code: "hear(audio) → lang + intent",
             },
             {
@@ -289,11 +420,104 @@ export function Landing({ onEnter }: { onEnter: (view: View) => void }) {
         </div>
       </section>
 
+      {/* 5-Step How a Call Works */}
+      <section aria-label="how a call works" className="border-t border-line py-16">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h2 className="font-display text-[clamp(24px,3vw,34px)] font-semibold tracking-[-0.025em] text-ink">
+            How a call works.
+          </h2>
+          <span className="text-[12.5px] text-inksoft">
+            Language models understand messy speech; deterministic code checks identity, consent, and scope.
+          </span>
+        </div>
+        <div className="mt-8 grid gap-px overflow-hidden rounded-[4px] border border-line bg-line md:grid-cols-5">
+          {CALL_STEPS.map((c) => (
+            <div
+              key={c.step}
+              className={cn(
+                "p-5",
+                c.highlight ? "bg-held-ink/60" : "bg-card"
+              )}
+            >
+              <div className={cn("font-mono text-[10.5px] uppercase", c.highlight ? "text-held" : "text-inksoft")}>
+                {c.step}
+              </div>
+              <h3 className="mt-1.5 font-display text-[17px] font-semibold text-ink">{c.title}</h3>
+              <p className="mt-2 text-[12.5px] leading-relaxed text-inksoft">{c.detail}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Filterable "Not a voice FAQ" Showcase */}
+      <section aria-label="voice that gets things done" className="border-t border-line py-16">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h2 className="font-display text-[clamp(24px,3vw,34px)] font-semibold tracking-[-0.025em] text-ink">
+            Not a voice FAQ. A voice that gets things done.
+          </h2>
+          <div className="flex flex-wrap items-center gap-1 rounded-[4px] border border-line bg-paper2 p-0.5">
+            {(["All", "Information", "Personal", "Action", "Transfer"] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setJourneyFilter(tab)}
+                className={cn(
+                  "rounded-[3px] px-2.5 py-1 font-mono text-[10.5px] uppercase transition-colors",
+                  journeyFilter === tab ? "bg-ink text-paper" : "text-inksoft hover:text-ink"
+                )}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {DONE_JOURNEYS.filter((j) => journeyFilter === "All" || j.category === journeyFilter).map((j) => (
+            <button
+              key={j.category}
+              type="button"
+              onClick={() => onEnter(j.category === "Transfer" ? "merchant" : "agent")}
+              className="doc flex h-full flex-col justify-between p-5 text-left transition-colors hover:border-ink/40"
+            >
+              <div>
+                <Stamp kind={j.stamp} animate={false}>{j.category}</Stamp>
+                <p className="mt-3 font-display text-[16px] font-semibold leading-snug text-ink">
+                  {j.quote}
+                </p>
+                <p className="mt-2 text-[12.5px] leading-relaxed text-inksoft">{j.detail}</p>
+              </div>
+              <span className="mt-4 font-mono text-[10.5px] text-inksoft">
+                Try in {j.category === "Transfer" ? "Control Room" : "Call Counter"} →
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Stay Informed, Stay Safe */}
+      <section aria-label="caller safety contract" className="border-t border-line py-16">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h2 className="font-display text-[clamp(24px,3vw,34px)] font-semibold tracking-[-0.025em] text-ink">
+            Stay informed, stay safe.
+          </h2>
+          <span className="text-[12.5px] text-inksoft">What AUra will never do on a call, and what it does instead.</span>
+        </div>
+        <div className="mt-8 grid gap-px overflow-hidden rounded-[4px] border border-line bg-line md:grid-cols-3">
+          {SAFETY_CONTRACT.map((item) => (
+            <div key={item.tag} className="bg-card p-5">
+              <Stamp kind={item.kind} animate={false}>{item.tag}</Stamp>
+              <h3 className="mt-3 font-display text-[17px] font-semibold text-ink">{item.title}</h3>
+              <p className="mt-2 text-[13px] leading-relaxed text-inksoft">{item.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section aria-label="supported languages" className="border-t border-line py-16">
         <h2 className="font-display text-[clamp(24px,3vw,34px)] font-semibold tracking-[-0.025em] text-ink">
           One policy gate, regional packs.
         </h2>
-        <div className="mt-8 grid gap-px bg-line sm:grid-cols-2 md:grid-cols-3">
+        <div className="mt-8 grid gap-px bg-line sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           {LANGUAGES.map((l, i) => (
             <Reveal key={l.code} delay={i * 60} className="bg-paper">
               <div className="card-lift h-full rounded-[4px] p-5">
