@@ -194,10 +194,9 @@ def test_voice_detection_settings_differ_for_the_web_and_the_phone():
 
 
 # ---------------------------------------------------------------- the browser
-def test_both_browser_clients_use_an_audio_worklet_and_none_uses_the_deprecated_api():
-    for f in ("stream-voice.js", "server-voice.js"):
-        src = (ROOT / "frontend" / f).read_text()
-        assert "createScriptProcessor" not in src and "audioWorklet.addModule" in src
-    worklet = (ROOT / "frontend/pcm-worklet.js").read_text()
+def test_browser_voice_client_uses_audio_worklet_and_no_deprecated_script_processor():
+    src = (ROOT / "frontend/lib/voice-client.ts").read_text(encoding="utf-8")
+    assert "createScriptProcessor" not in src and "audioWorklet.addModule" in src
+    worklet = (ROOT / "frontend/public/pcm-worklet.js").read_text(encoding="utf-8")
     assert 'registerProcessor("pcm-capture"' in worklet and "AudioWorkletProcessor" in worklet
-    assert re.search(r"/static/pcm-worklet\.js", (ROOT / "frontend/stream-voice.js").read_text())
+    assert "/pcm-worklet.js" in src
