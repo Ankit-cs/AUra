@@ -56,11 +56,18 @@ const FALLBACK_CUSTOMERS: DemoCustomer[] = [
 
 const LANG_PILLS: { code: string; label: string }[] = [
   { code: "en", label: "English" },
-  { code: "hi", label: "हिन्दी" },
+  { code: "hi", label: "हिंदी" },
   { code: "hinglish", label: "Hinglish" },
   { code: "gu", label: "ગુજરાતી" },
   { code: "mr", label: "मराठी" },
+  { code: "ta", label: "தமிழ்" },
   { code: "te", label: "తెలుగు" },
+  { code: "kn", label: "ಕನ್ನಡ" },
+  { code: "ml", label: "മലയാളം" },
+  { code: "bn", label: "বাংলা" },
+  { code: "pa", label: "ਪੰਜਾਬੀ" },
+  { code: "as", label: "অসমীয়া" },
+  { code: "or", label: "ଓଡ଼ିଆ" },
 ];
 
 const QUICK_PROMPTS = [
@@ -99,6 +106,7 @@ export function Playground() {
   const [noiseOn, setNoiseOn] = useState(false);
   const [ambientPreset, setAmbientPreset] = useState<"none" | "office" | "call_center">("none");
   const [activeLang, setActiveLang] = useState("en");
+  const [voiceMode, setVoiceMode] = useState<"auto" | "browser" | "sarvam" | "stream">("auto");
   const [dtmfFallback, setDtmfFallback] = useState(false);
   const [failedVerifyCount, setFailedVerifyCount] = useState(0);
   const [silenceStage, setSilenceStage] = useState<0 | 1 | 2>(0);
@@ -115,7 +123,29 @@ export function Playground() {
 
   useEffect(() => {
     void fetchVoiceStatus().then(setVoiceStatus);
-    return () => {
+    const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
+  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
+
+  const callStageIndex = !callId
+    ? -1
+    : outcome === "escalated" || turns.some((t) => t.tag?.includes("HANDOFF") || t.text.toLowerCase().includes("escalat"))
+      ? 5
+      : turns.some((t) => t.role === "cbs")
+        ? 4
+        : awaiting === "consent"
+          ? 3
+          : awaiting === "otp" || awaiting === "last4" || tier >= 1
+            ? 2
+            : turns.length > 1
+              ? 1
+              : 0;
+
+  const gateDecisions = turns
+    .filter((t) => t.role === "gate" || t.role === "cbs" || t.tag?.includes("POLICY GATE"))
+    .slice()
+    .reverse();
+
+  return () => {
       serverVoiceRef.current?.stop();
       streamVoiceRef.current?.stop();
       geminiLiveRef.current?.stop();
@@ -149,7 +179,29 @@ export function Playground() {
       inputRef.current?.focus();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
+  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
+
+  const callStageIndex = !callId
+    ? -1
+    : outcome === "escalated" || turns.some((t) => t.tag?.includes("HANDOFF") || t.text.toLowerCase().includes("escalat"))
+      ? 5
+      : turns.some((t) => t.role === "cbs")
+        ? 4
+        : awaiting === "consent"
+          ? 3
+          : awaiting === "otp" || awaiting === "last4" || tier >= 1
+            ? 2
+            : turns.length > 1
+              ? 1
+              : 0;
+
+  const gateDecisions = turns
+    .filter((t) => t.role === "gate" || t.role === "cbs" || t.tag?.includes("POLICY GATE"))
+    .slice()
+    .reverse();
+
+  return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   useEffect(() => {
@@ -212,7 +264,29 @@ export function Playground() {
         });
       }
     }, 1000);
-    return () => clearInterval(iv);
+    const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
+  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
+
+  const callStageIndex = !callId
+    ? -1
+    : outcome === "escalated" || turns.some((t) => t.tag?.includes("HANDOFF") || t.text.toLowerCase().includes("escalat"))
+      ? 5
+      : turns.some((t) => t.role === "cbs")
+        ? 4
+        : awaiting === "consent"
+          ? 3
+          : awaiting === "otp" || awaiting === "last4" || tier >= 1
+            ? 2
+            : turns.length > 1
+              ? 1
+              : 0;
+
+  const gateDecisions = turns
+    .filter((t) => t.role === "gate" || t.role === "cbs" || t.tag?.includes("POLICY GATE"))
+    .slice()
+    .reverse();
+
+  return () => clearInterval(iv);
   }, [callId, ended, busy, silenceStage, appendTurn]);
 
   const toggleNoise = () => {
@@ -231,11 +305,11 @@ export function Playground() {
     try {
       const [smsRes, ledRes] = await Promise.allSettled([
         fetch(`/api/backend/api/calls/${cid}/sms`, {
-          headers: { "x-haanji-state": stateHeader },
+          headers: { "x-aura-state": stateHeader },
           cache: "no-store",
         }),
         fetch(`/api/backend/api/calls/${cid}/ledger`, {
-          headers: { "x-haanji-state": stateHeader },
+          headers: { "x-aura-state": stateHeader },
           cache: "no-store",
         }),
       ]);
@@ -271,7 +345,7 @@ export function Playground() {
       const res = await fetch("/api/backend/api/calls", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ customer_index: idx }),
+        body: JSON.stringify({ customer_index: idx, lang: activeLang }),
       });
       if (!res.ok) throw new Error("backend error");
       const data = await res.json();
@@ -459,7 +533,7 @@ export function Playground() {
       fillerTimer = setTimeout(async () => {
         try {
           const fRes = await fetch(`/api/backend/api/calls/${activeCallId}/filler`, {
-            headers: { "x-haanji-state": activeCallState! },
+            headers: { "x-aura-state": activeCallState! },
           });
           if (fRes.ok) {
             const fData = await fRes.json();
@@ -467,7 +541,7 @@ export function Playground() {
               void playServerTts(fData.text, fData.lang ?? activeLang);
               void fetch(`/api/backend/api/calls/${activeCallId}/metrics`, {
                 method: "POST",
-                headers: { "content-type": "application/json", "x-haanji-state": activeCallState! },
+                headers: { "content-type": "application/json", "x-aura-state": activeCallState! },
                 body: JSON.stringify({ name: "filler_played", value: 1 }),
               });
             }
@@ -483,7 +557,7 @@ export function Playground() {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-haanji-state": activeCallState,
+          "x-aura-state": activeCallState,
         },
         body: JSON.stringify({ text }),
       });
@@ -552,7 +626,7 @@ export function Playground() {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-haanji-state": callState,
+          "x-aura-state": callState,
         },
         body: JSON.stringify({ digits }),
       });
@@ -586,7 +660,7 @@ export function Playground() {
       try {
         const res = await fetch(`/api/backend/api/calls/${callId}/hangup`, {
           method: "POST",
-          headers: { "x-haanji-state": callState },
+          headers: { "x-aura-state": callState },
         });
         if (res.ok) {
           const data = await res.json();
@@ -614,7 +688,14 @@ export function Playground() {
       return;
     }
 
-    if (voiceStatus.streaming && backendMode === "FASTAPI" && callState && callState !== "local_sim") {
+    const tryStream =
+      (voiceMode === "auto" || voiceMode === "stream") &&
+      voiceStatus.streaming &&
+      backendMode === "FASTAPI" &&
+      callState &&
+      callState !== "local_sim";
+
+    if (tryStream) {
       try {
         const client = new StreamVoiceClient();
         streamVoiceRef.current = client;
@@ -645,7 +726,14 @@ export function Playground() {
       }
     }
 
-    if (voiceStatus.server_voice && backendMode === "FASTAPI" && callState && callState !== "local_sim") {
+    const trySarvam =
+      (voiceMode === "auto" || voiceMode === "sarvam") &&
+      voiceStatus.server_voice &&
+      backendMode === "FASTAPI" &&
+      callState &&
+      callState !== "local_sim";
+
+    if (trySarvam) {
       try {
         const client = new ServerVoiceClient();
         serverVoiceRef.current = client;
@@ -659,22 +747,24 @@ export function Playground() {
             });
             void fetch(`/api/backend/api/calls/${callId}/metrics`, {
               method: "POST",
-              headers: { "content-type": "application/json", "x-haanji-state": callState },
+              headers: { "content-type": "application/json", "x-aura-state": callState },
               body: JSON.stringify({ name: "barge_in_stop_ms", value: stopMs }),
             });
           },
-          onTurn: async (wav) => {
+          onTurn: async (wav, meta) => {
             setBusy(true);
             try {
               const form = new FormData();
               form.append("audio", wav, "turn.wav");
+              form.append("overlap", meta?.overlap ? "true" : "false");
               const res = await fetch(`/api/backend/api/calls/${callId}/speak`, {
                 method: "POST",
-                headers: { "x-haanji-state": callState },
+                headers: { "x-aura-state": callState },
                 body: form,
               });
               if (!res.ok) throw new Error("speak failed");
               const data = await res.json();
+              if (data.echo) return;
               if (data.transcript) appendTurn({ role: "caller", tag: "VOICE", text: data.transcript });
               if (data.text) appendTurn({ role: "agent", tag: "AURA · VOICE", text: data.text, lang: data.lang });
               if (typeof data.tier === "number") setTier(data.tier);
@@ -785,6 +875,28 @@ export function Playground() {
     rec.start();
   };
 
+  const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
+  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
+
+  const callStageIndex = !callId
+    ? -1
+    : outcome === "escalated" || turns.some((t) => t.tag?.includes("HANDOFF") || t.text.toLowerCase().includes("escalat"))
+      ? 5
+      : turns.some((t) => t.role === "cbs")
+        ? 4
+        : awaiting === "consent"
+          ? 3
+          : awaiting === "otp" || awaiting === "last4" || tier >= 1
+            ? 2
+            : turns.length > 1
+              ? 1
+              : 0;
+
+  const gateDecisions = turns
+    .filter((t) => t.role === "gate" || t.role === "cbs" || t.tag?.includes("POLICY GATE"))
+    .slice()
+    .reverse();
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -838,8 +950,47 @@ export function Playground() {
             ))}
           </div>
           <InkButton onClick={() => void startCall(selectedIdx)} disabled={busy} arrow>
-            {callId ? "New call" : "Dial AU Bank"}
+            {callId ? "New call" : "Dial AUra"}
           </InkButton>
+        </div>
+
+        {/* Testing Verification Hint + Voice Engine */}
+        <div className="grid gap-3 border-t border-line pt-3 lg:grid-cols-[1fr_auto]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-dashed border-held/45 bg-held-ink/40 px-3.5 py-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-[3px] bg-held px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-paper">
+                testing only
+              </span>
+              <span className="text-[12px] text-inksoft">
+                Say or enter these last 4 digits when AUra asks
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px]">
+              <span className="rounded-[3px] border border-line2 bg-paper2 px-2.5 py-1 text-inksoft">
+                Account <strong className="ml-1 text-ink">{acctLast4}</strong>
+              </span>
+              <span className="rounded-[3px] border border-line2 bg-paper2 px-2.5 py-1 text-inksoft">
+                Debit card <strong className="ml-1 text-ink">{activeCustomer?.debit_card_last4_hint ?? "7742"}</strong>
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label htmlFor="voice-mode-select" className="label-caps">
+              voice
+            </label>
+            <select
+              id="voice-mode-select"
+              value={voiceMode}
+              onChange={(e) => setVoiceMode(e.target.value as "auto" | "browser" | "sarvam" | "stream")}
+              className="h-9 rounded-[4px] border border-line2 bg-paper2 px-2.5 font-mono text-[11.5px] text-ink focus:border-ink/40 focus:outline-none"
+            >
+              <option value="auto">Auto (Best available)</option>
+              <option value="browser">Browser (free, built-in)</option>
+              <option value="sarvam">Sarvam VAD (server)</option>
+              <option value="stream">WS Stream (16 kHz PCM)</option>
+            </select>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
@@ -883,6 +1034,40 @@ export function Playground() {
         </div>
       </div>
 
+      {/* 6-Step Call Progress */}
+      <div className="doc px-4 py-3.5 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[13px] font-medium text-ink">Call progress</span>
+          <span className="font-mono text-[10.5px] text-inksoft">
+            {callStageIndex === -1 ? "Idle — waiting to dial" : "The agent's current move"}
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {["Answer", "Clarify", "Verify", "Confirm", "Act", "Transfer"].map((step, idx) => {
+            const done = callStageIndex > idx;
+            const active = callStageIndex === idx;
+            return (
+              <div key={step} className="space-y-1.5">
+                <div
+                  className={cn(
+                    "h-1.5 w-full rounded-full transition-colors",
+                    done ? "bg-cleared" : active ? "bg-ink" : "bg-line2"
+                  )}
+                />
+                <div
+                  className={cn(
+                    "font-mono text-[11px]",
+                    active ? "font-semibold text-ink" : done ? "text-cleared" : "text-inksoft"
+                  )}
+                >
+                  {step}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Left: Transcript & Composer */}
         <div className="doc flex min-h-[520px] flex-col overflow-hidden">
@@ -913,7 +1098,29 @@ export function Playground() {
 
             {turns.map((t) => {
               if (t.role === "caller") {
-                return (
+                const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
+  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
+
+  const callStageIndex = !callId
+    ? -1
+    : outcome === "escalated" || turns.some((t) => t.tag?.includes("HANDOFF") || t.text.toLowerCase().includes("escalat"))
+      ? 5
+      : turns.some((t) => t.role === "cbs")
+        ? 4
+        : awaiting === "consent"
+          ? 3
+          : awaiting === "otp" || awaiting === "last4" || tier >= 1
+            ? 2
+            : turns.length > 1
+              ? 1
+              : 0;
+
+  const gateDecisions = turns
+    .filter((t) => t.role === "gate" || t.role === "cbs" || t.tag?.includes("POLICY GATE"))
+    .slice()
+    .reverse();
+
+  return (
                   <div key={t.id} className="animate-rise flex justify-end">
                     <div className="max-w-[82%] rounded-[4px] border border-line bg-paper2 px-3.5 py-2.5 text-[13.5px] text-ink">
                       {t.tag && <span className="mr-2 font-mono text-[9.5px] uppercase text-inksoft">{t.tag}</span>}
@@ -923,7 +1130,29 @@ export function Playground() {
                 );
               }
               if (t.role === "gate" || t.role === "cbs") {
-                return (
+                const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
+  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
+
+  const callStageIndex = !callId
+    ? -1
+    : outcome === "escalated" || turns.some((t) => t.tag?.includes("HANDOFF") || t.text.toLowerCase().includes("escalat"))
+      ? 5
+      : turns.some((t) => t.role === "cbs")
+        ? 4
+        : awaiting === "consent"
+          ? 3
+          : awaiting === "otp" || awaiting === "last4" || tier >= 1
+            ? 2
+            : turns.length > 1
+              ? 1
+              : 0;
+
+  const gateDecisions = turns
+    .filter((t) => t.role === "gate" || t.role === "cbs" || t.tag?.includes("POLICY GATE"))
+    .slice()
+    .reverse();
+
+  return (
                   <div
                     key={t.id}
                     className="animate-rise flex flex-wrap items-center gap-2 rounded-[4px] border border-line bg-paper2/60 px-3 py-2 font-mono text-[11.5px]"
@@ -933,7 +1162,29 @@ export function Playground() {
                   </div>
                 );
               }
-              return (
+              const activeCustomer = customers[selectedIdx] ?? FALLBACK_CUSTOMERS[0];
+  const acctLast4 = activeCustomer ? String(753 + activeCustomer.index * 141).padStart(4, "0") : "0753";
+
+  const callStageIndex = !callId
+    ? -1
+    : outcome === "escalated" || turns.some((t) => t.tag?.includes("HANDOFF") || t.text.toLowerCase().includes("escalat"))
+      ? 5
+      : turns.some((t) => t.role === "cbs")
+        ? 4
+        : awaiting === "consent"
+          ? 3
+          : awaiting === "otp" || awaiting === "last4" || tier >= 1
+            ? 2
+            : turns.length > 1
+              ? 1
+              : 0;
+
+  const gateDecisions = turns
+    .filter((t) => t.role === "gate" || t.role === "cbs" || t.tag?.includes("POLICY GATE"))
+    .slice()
+    .reverse();
+
+  return (
                 <div key={t.id} className="animate-rise max-w-[88%] rounded-[4px] border border-line bg-card px-3.5 py-2.5 text-[13.5px] text-ink">
                   <div className="mb-1 flex items-center gap-2 font-mono text-[9.5px] uppercase tracking-[0.1em] text-inksoft">
                     <span>{t.tag ?? "AURA"}</span>
@@ -963,37 +1214,89 @@ export function Playground() {
           )}
 
           {/* Composer */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void sendSay(input);
-            }}
-            className="flex items-center gap-2 border-t border-line bg-paper2 p-3"
-          >
-            <input
-              ref={inputRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              disabled={ended || busy}
-              placeholder="Speak or type in 22 Indian languages (starts call automatically)…"
-              className="h-9 flex-1 rounded-[4px] border border-line2 bg-paper px-3 text-[13px] text-ink placeholder:text-inksoft focus:border-ink/40 focus:outline-none disabled:opacity-40"
-            />
-            <GhostButton
-              onClick={() => void toggleLiveVoice()}
-              disabled={!callId || ended || busy}
-              active={listening || liveVoiceOn}
-              title="Live Voice (WebSocket / Sarvam VAD / Browser Mic)"
+          <div className="border-t border-line bg-paper2 p-3">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void sendSay(input);
+              }}
+              className="flex items-center gap-2"
             >
-              {liveVoiceOn ? "Stop Voice" : listening ? "Listening…" : "Live Mic"}
-            </GhostButton>
-            <InkButton type="submit" disabled={ended || busy || !input.trim()} className="h-9 px-4">
-              Send
-            </InkButton>
-          </form>
+              <input
+                ref={inputRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                disabled={ended || busy}
+                placeholder="Speak or type in 12 AU Bank languages (starts call automatically)…"
+                className="h-9 flex-1 rounded-[4px] border border-line2 bg-paper px-3 text-[13px] text-ink placeholder:text-inksoft focus:border-ink/40 focus:outline-none disabled:opacity-40"
+              />
+              <GhostButton
+                onClick={() => void toggleLiveVoice()}
+                disabled={!callId || ended || busy}
+                active={listening || liveVoiceOn}
+                title="Live Voice (WebSocket / Sarvam VAD / Browser Mic)"
+              >
+                {liveVoiceOn ? "Stop Voice" : listening ? "Listening…" : "Live Mic"}
+              </GhostButton>
+              <InkButton type="submit" disabled={ended || busy || !input.trim()} className="h-9 px-4">
+                Send
+              </InkButton>
+            </form>
+            <p className="mt-2 font-mono text-[10.5px] text-inksoft">
+              Use headphones to talk hands-free and to interrupt AUra mid-sentence.
+            </p>
+          </div>
         </div>
 
-        {/* Right: Verification, SMS Inbox, Keypad, Ledger */}
+        {/* Right: Authentication, Policy Gate, SMS Inbox, Keypad, Ledger */}
         <div className="space-y-4">
+          <div className="doc p-4">
+            <SectionLabel>authentication</SectionLabel>
+            <div className="mt-3 divide-y divide-line text-[12px]">
+              {[
+                { label: "Tier 0 · General information", unlocked: true },
+                { label: "Tier 1 · Verified, personal details", unlocked: tier >= 1 },
+                { label: "Tier 2 · Strong, actions", unlocked: tier >= 2 },
+              ].map((row) => (
+                <div key={row.label} className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
+                  <span className="text-inksoft">{row.label}</span>
+                  <Stamp kind={row.unlocked ? "cleared" : "ink"} animate={false}>
+                    {row.unlocked ? "Unlocked" : "Locked"}
+                  </Stamp>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="doc p-4">
+            <div className="flex items-center justify-between gap-2">
+              <SectionLabel>policy gate decisions</SectionLabel>
+              <span className="font-mono text-[10px] text-inksoft">rules decide</span>
+            </div>
+            <div className="rail-scroll mt-3 max-h-[170px] space-y-2 overflow-y-auto">
+              {gateDecisions.length === 0 ? (
+                <p className="font-mono text-[11px] text-inksoft">
+                  Decisions appear here, newest first, once the call starts.
+                </p>
+              ) : (
+                gateDecisions.map((g) => (
+                  <div key={g.id} className="rounded-[4px] border border-line bg-paper2 p-2.5 text-[11.5px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] uppercase text-inksoft">{g.tag ?? "POLICY GATE"}</span>
+                      <Stamp
+                        kind={g.status === "DENY" ? "refused" : g.status === "NEEDS_AUTH" || g.status === "ESCALATE" ? "held" : "cleared"}
+                        animate={false}
+                      >
+                        {g.status ?? "ALLOW"}
+                      </Stamp>
+                    </div>
+                    <p className="mt-1 text-ink">{g.text}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
           <div className="doc p-4">
             <SectionLabel>session manifest</SectionLabel>
             <div className="mt-3">
