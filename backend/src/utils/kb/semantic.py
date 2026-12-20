@@ -69,8 +69,8 @@ class HybridKBRetriever:
         self.source_hash = source_hash
         self.docs = [self._card_text(c) for c in cards]
         self.fastembed_available = False
-        self.rerank_enabled = os.environ.get("HAANJI_KB_RERANK", "0") == "1"
-        self.colbert_enabled = os.environ.get("HAANJI_KB_COLBERT", "1") == "1"
+        self.rerank_enabled = os.environ.get("AURA_KB_RERANK", "0") == "1"
+        self.colbert_enabled = os.environ.get("AURA_KB_COLBERT", "1") == "1"
         self.cache_hit = False
 
         self._dense_model = None
@@ -98,14 +98,14 @@ class HybridKBRetriever:
         return f"{c.get('id', '')} {c.get('category', '')} {aliases} {say_en} {say_hi}".strip()
 
     def _init_fastembed(self) -> None:
-        if os.environ.get("HAANJI_FASTEMBED", "1") == "0":
+        if os.environ.get("AURA_FASTEMBED", "1") == "0":
             return
         try:
             from fastembed import TextEmbedding  # type: ignore
             self.fastembed_available = True
             if self._load_cache():
                 return
-            if os.environ.get("HAANJI_FASTEMBED_LOAD", "0") == "1":
+            if os.environ.get("AURA_FASTEMBED_LOAD", "0") == "1":
                 model_name = os.environ.get("FASTEMBED_MODEL", "BAAI/bge-small-en-v1.5")
                 self._dense_model = TextEmbedding(model_name=model_name)
                 vecs = np.array(list(self._dense_model.passage_embed(self.docs)), dtype=np.float32)
@@ -113,7 +113,7 @@ class HybridKBRetriever:
                 self._dense_vecs = vecs / norms
                 self._binary_vecs = np.packbits((self._dense_vecs > 0).astype(np.uint8), axis=1)
                 self._save_cache()
-            if self.colbert_enabled and os.environ.get("HAANJI_FASTEMBED_LOAD", "0") == "1":
+            if self.colbert_enabled and os.environ.get("AURA_FASTEMBED_LOAD", "0") == "1":
                 from fastembed import LateInteractionTextEmbedding  # type: ignore
                 colbert_name = os.environ.get("FASTEMBED_COLBERT_MODEL", "colbert-ir/colbertv2.0")
                 self._colbert_model = LateInteractionTextEmbedding(model_name=colbert_name)

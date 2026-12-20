@@ -6,7 +6,7 @@ says) and the caller's question, and returns {card_id | "none", confidence, reas
 answer: the answer is the chosen card's own approved text, rendered by `KnowledgeBase.render`, so every number in it is
 the card's number.
 
-It is off unless HAANJI_KB_SELECT=llm and the LLM_* settings are present (the same provider as understanding). The engine
+It is off unless AURA_KB_SELECT=llm and the LLM_* settings are present (the same provider as understanding). The engine
 decides what to do with the result and with a missing one (see `CallEngine._kb_hits`).
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from haanji.kb.store import KnowledgeBase
+from aura.kb.store import KnowledgeBase
 
 
 @dataclass
@@ -69,7 +69,7 @@ class CardSelector:
         self.key = os.environ.get("LLM_API_KEY", "")
         self.model = os.environ.get("LLM_MODEL", "")
         self.reasoning_effort = os.environ.get("LLM_REASONING_EFFORT", "")
-        self.mode = os.environ.get("HAANJI_KB_SELECT", "off")
+        self.mode = os.environ.get("AURA_KB_SELECT", "off")
         try:
             self.budget = float(os.environ.get("LLM_TIMEOUT_S", "1.2"))
         except ValueError:

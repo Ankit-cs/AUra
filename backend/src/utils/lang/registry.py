@@ -1,8 +1,8 @@
-"""Languages HaanJi can hear, and which reviewed reply pack answers each one.
+"""Languages AUra can hear, and which reviewed reply pack answers each one.
 
 Hearing is broad: Sarvam Saaras hears all 22 scheduled Indian languages and Indian English.
 Speaking is deliberately narrower: a language gets replies in its own words only when
-a complete, reviewed reply pack exists. Otherwise HaanJi answers from the nearest pack,
+a complete, reviewed reply pack exists. Otherwise AUra answers from the nearest pack,
 says so once, and offers a colleague who speaks the caller's language.
 """
 from __future__ import annotations
@@ -49,7 +49,7 @@ LANGS: dict[str, Language] = {l.code: l for l in [
     Language("sat", "Santali", "ᱥᱟᱱᱛᱟᱲᱤ", "sat-IN", "hi", "olchiki"),
 ]}
 
-# Spoken in the caller's own language by translating HaanJi's approved reply with Sarvam (Mayura) and voicing it
+# Spoken in the caller's own language by translating AUra's approved reply with Sarvam (Mayura) and voicing it
 # with Bulbul. These are exactly the languages Bulbul can speak that have no reviewed reply pack.
 SPOKEN_BY_TRANSLATION = {"pa", "bn", "or", "ta", "te", "kn", "ml"}
 

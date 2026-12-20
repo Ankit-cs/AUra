@@ -1,13 +1,13 @@
 """Replies in the caller's own language through Sarvam translation.
 
 For languages Bulbul can speak but that have no reviewed reply pack (Punjabi, Bengali, Odia, Tamil, Telugu,
-Kannada, Malayalam), HaanJi's approved reply is translated just before it is spoken. The reply itself is still
+Kannada, Malayalam), AUra's approved reply is translated just before it is spoken. The reply itself is still
 made by the dialogue engine and the Policy Gate; only its wording changes. A translation is used only when every
 number in the reply (amounts, dates, card endings, reference IDs) comes back unchanged; otherwise the original
 reply is spoken.
 
   SARVAM_API_KEY       enables it
-  HAANJI_TRANSLATE=0   turns it off
+  AURA_TRANSLATE=0   turns it off
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from collections import OrderedDict
 
 import httpx
 
-from haanji.lang.registry import sarvam_code
+from aura.lang.registry import sarvam_code
 
 BASE = "https://api.sarvam.ai"
 _NUMBERS = re.compile(r"\d+(?:[.,]\d+)*")
@@ -37,7 +37,7 @@ class Translator:
 
     @property
     def enabled(self) -> bool:
-        return bool(self.key) and os.environ.get("HAANJI_TRANSLATE", "1") != "0"
+        return bool(self.key) and os.environ.get("AURA_TRANSLATE", "1") != "0"
 
     def translate(self, text: str, src: str, dst: str) -> str | None:
         """`text` from pack language `src` into caller language `dst`, or None if it can't be trusted."""

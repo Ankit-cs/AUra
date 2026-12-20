@@ -134,9 +134,9 @@ def _product_cards(query: str, cards: list[dict]) -> list[dict]:
 
 class KnowledgeBase:
     def __init__(self, path: Path | str | None = None):
-        """path, else HAANJI_KB (e.g. AU's cards in data/private/), else the sample cards."""
-        self.path = Path(path or os.environ.get("HAANJI_KB") or SAMPLE_KB)
-        doc = yaml.safe_load(self.path.read_text())
+        """path, else AURA_KB (e.g. AU's cards in data/private/), else the sample cards."""
+        self.path = Path(path or os.environ.get("AURA_KB") or SAMPLE_KB)
+        doc = yaml.safe_load(self.path.read_text(encoding="utf-8"))
         self.meta = doc.get("meta", {})
         self.cards: list[dict] = doc["cards"]
         self._merge_regional()
@@ -148,7 +148,7 @@ class KnowledgeBase:
         A pack's sentences were written against the sample cards' values, so a knowledge base
         with other values sets meta.regional_say: false and keeps only the pack's aliases (or
         carries its own mr/gu sentences)."""
-        from haanji.lang.packs import load_packs
+        from aura.lang.packs import load_packs
         take_say = self.meta.get("regional_say", True)
         by_id = {c["id"]: c for c in self.cards}
         for code, pack in load_packs().items():
@@ -230,7 +230,7 @@ class KnowledgeBase:
 
     def _get_hybrid(self):
         if not hasattr(self, "_hybrid"):
-            from haanji.kb.semantic import HybridKBRetriever, file_sha256
+            from aura.kb.semantic import HybridKBRetriever, file_sha256
             self._hybrid = HybridKBRetriever(self.cards, source_hash=file_sha256(self.path))
         return self._hybrid
 
