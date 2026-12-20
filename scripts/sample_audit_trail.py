@@ -19,6 +19,7 @@ os.environ["AURA_LEDGER"] = str(Path(tempfile.mkdtemp()) / "ledger.sqlite")
 os.environ.setdefault("AURA_STATE_KEY", "sample-audit-trail-only-not-a-real-key-0123456789")
 sys.path.insert(0, str(ROOT / "backend"))
 
+import main  # noqa: E402, F401
 from fastapi.testclient import TestClient  # noqa: E402
 
 from aura import api  # noqa: E402

@@ -4,7 +4,7 @@ One complete call on the **synthetic** data in this repository (no AU data, no r
 `uv run python scripts/sample_audit_trail.py`. It covers the four journeys the brief asks for in one call:
 an informational answer, verification, a controlled action with confirmation, and a transfer to a person.
 
-- Call ID: `CALL-5CC8B1BD42`
+- Call ID: `CALL-6FCCB3A14B`
 - Ledger events: **27**, hash chain verified: **True**
 - Every payload is redacted before it is written; on the live site each row is also encrypted (AES-256-GCM).
 - The one-time code is typed on the keypad and only its length is recorded.
@@ -35,33 +35,33 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
 
 | # | +ms | Event | What was recorded | Hash |
 |---:|---:|---|---|---|
-| 1 | 0 | `session_started` | session started | `e5ccb9a8e634…` |
-| 2 | 2 | `turn` | AUra (GREET, hinglish): Namaste! AU Bank mein aapka swagat hai. Main AUra hoon, ek AI assistant. Yeh call qualit | `f31f7d96fb8b…` |
-| 3 | 6 | `turn` | Caller (kb_question, hinglish): senior citizen ke liye FD rate kya hai ek saal ka | `896eb6b1196b…` |
-| 4 | 16 | `turn` | AUra (ANSWER, hinglish): Senior citizens ko 1 saal ke FD par 7.75 percent saalana byaj milta hai. Aur kuch madad ka · source: Rates at a Glance — Term deposits < ₹3 crore, senior citizens | `5a128daac2b0…` |
-| 5 | 19 | `turn` | Caller (block_card, hinglish): mera debit card kho gaya, block karo | `7bb7e2411056…` |
-| 6 | 19 | `gate_decision` | Policy Gate **NEED_AUTH** block_card (tier 0) | `b596c7fac983…` |
-| 7 | 19 | `turn` | AUra (VERIFY, hinglish): Zaroor. Aapke account ki suraksha ke liye, apne debit card ya savings account ke aakhri ch | `ac839312d7ba…` |
-| 8 | 22 | `turn` | Caller (digits, hinglish): 5568 | `cc9cfa6f81d7…` |
-| 9 | 22 | `gate_decision` | Policy Gate **ALLOW** verified (tier 1) | `286cc596136b…` |
-| 10 | 22 | `gate_decision` | Policy Gate **ALLOW** get_relationship_summary (tier 1) | `ff7f9b912dff…` |
-| 11 | 23 | `gate_decision` | Policy Gate **NEED_AUTH** block_card (tier 1) | `485951efbf94…` |
-| 12 | 23 | `gate_decision` | Policy Gate **ALLOW** otp sent to registered mobile (simulated SMS) (tier 1) | `548efea7fd37…` |
-| 13 | 23 | `turn` | AUra (VERIFY, hinglish): Dhanyavaad Rahul ji, aap verify ho gaye hain. Is kaam ke liye maine aapke registered mobil | `4a5355e15fb7…` |
-| 14 | 25 | `keypad` | keypad: 6 digits typed (the code itself is never stored) | `d8501db5e04f…` |
-| 15 | 26 | `gate_decision` | Policy Gate **ALLOW** strong authentication (tier 2) | `47e6a3d3200c…` |
-| 16 | 26 | `gate_decision` | Policy Gate **NEED_CLARIFICATION** block_card (tier 2) | `c710f664acc1…` |
-| 17 | 26 | `turn` | AUra (CLARIFY, hinglish): Code verify ho gaya. debit card ending 5568 ko temporary block karoon, jise baad mein khol | `b2af104c22c5…` |
-| 18 | 30 | `turn` | Caller (unknown, en): permanent | `e741d04167cf…` |
-| 19 | 30 | `gate_decision` | Policy Gate **NEED_CONFIRMATION** block_card (tier 2) | `3e20f9c1e4f0…` |
-| 20 | 31 | `turn` | AUra (CONFIRM, hinglish): Confirm kar loon: aapke Platinum Debit Card ending 5568 par permanent block. Kar doon? Haa | `f49a8e744420…` |
-| 21 | 33 | `turn` | Caller (unknown, hinglish): haan ji kar do | `3dfb3e30167c…` |
-| 22 | 33 | `gate_decision` | Policy Gate **EXECUTED** block_card (tier 2) | `39aea1ce143c…` |
-| 23 | 34 | `turn` | AUra (ACT, hinglish): Ho gaya. Aapka card ending 5568 ab permanently block hai. Reference number BLK-88213. Naya | `99e1744e1965…` |
-| 24 | 36 | `turn` | Caller (human, hinglish): mujhe kisi insaan se baat karni hai | `1e233d340baa…` |
-| 25 | 36 | `handoff` | handover packet to CARDS with summary and actions done | `4f396893cb4f…` |
-| 26 | 37 | `call_closed` | call closed: outcome **transferred**, 13 turns, 1 action | `8277ec3d5337…` |
-| 27 | 37 | `turn` | AUra (TRANSFER, hinglish): Main aapko abhi hamari cards team se jod rahi hoon. Unhe is call ki saari jaankari mil gay | `130f5a8b7f45…` |
+| 1 | 0 | `session_started` | session started | `8ab2a90b4d9c…` |
+| 2 | 72 | `turn` | AUra (GREET, hinglish): Namaste! AU Bank mein aapka swagat hai. Main AUra hoon, ek AI assistant. Yeh call quality  | `1422e2037f7a…` |
+| 3 | 311 | `turn` | Caller (kb_question, hinglish): senior citizen ke liye FD rate kya hai ek saal ka | `4b56fbc2ea6e…` |
+| 4 | 746 | `turn` | AUra (ANSWER, hinglish): Senior citizens ko 1 saal ke FD par 7.75 percent saalana byaj milta hai. Aur kuch madad ka · source: Rates at a Glance — Term deposits < ₹3 crore, senior citizens | `a427ca1abaf3…` |
+| 5 | 869 | `turn` | Caller (block_card, hinglish): mera debit card kho gaya, block karo | `92345facec32…` |
+| 6 | 908 | `gate_decision` | Policy Gate **NEED_AUTH** block_card (tier 0) | `f63e6c51b30e…` |
+| 7 | 942 | `turn` | AUra (VERIFY, hinglish): Zaroor. Aapke account ki suraksha ke liye, apne debit card ya savings account ke aakhri ch | `8581d27c6ee6…` |
+| 8 | 1070 | `turn` | Caller (digits, hinglish): 5568 | `32073a4bb008…` |
+| 9 | 1104 | `gate_decision` | Policy Gate **ALLOW** verified (tier 1) | `75e5f8f126ac…` |
+| 10 | 1142 | `gate_decision` | Policy Gate **ALLOW** get_relationship_summary (tier 1) | `6e822961215c…` |
+| 11 | 1180 | `gate_decision` | Policy Gate **NEED_AUTH** block_card (tier 1) | `0afa50241664…` |
+| 12 | 1214 | `gate_decision` | Policy Gate **ALLOW** otp sent to registered mobile (simulated SMS) (tier 1) | `f31474a74331…` |
+| 13 | 1252 | `turn` | AUra (VERIFY, hinglish): Dhanyavaad Rahul ji, aap verify ho gaye hain. Is kaam ke liye maine aapke registered mobil | `5939a0da61cb…` |
+| 14 | 1382 | `keypad` | keypad: 6 digits typed (the code itself is never stored) | `8535241dc18d…` |
+| 15 | 1429 | `gate_decision` | Policy Gate **ALLOW** strong authentication (tier 2) | `fc9eceb93390…` |
+| 16 | 1464 | `gate_decision` | Policy Gate **NEED_CLARIFICATION** block_card (tier 2) | `fe058d6f5252…` |
+| 17 | 1500 | `turn` | AUra (CLARIFY, hinglish): Code verify ho gaya. debit card ending 5568 ko temporary block karoon, jise baad mein khol | `e8e9f4350be3…` |
+| 18 | 1685 | `turn` | Caller (unknown, en): permanent | `cb9c239e9cf7…` |
+| 19 | 1723 | `gate_decision` | Policy Gate **NEED_CONFIRMATION** block_card (tier 2) | `5065e86f8e26…` |
+| 20 | 1758 | `turn` | AUra (CONFIRM, hinglish): Confirm kar loon: aapke Platinum Debit Card ending 5568 par permanent block. Kar doon? Haa | `433dbb5b0dfd…` |
+| 21 | 1895 | `turn` | Caller (unknown, hinglish): haan ji kar do | `f86559ee6e7c…` |
+| 22 | 1934 | `gate_decision` | Policy Gate **EXECUTED** block_card (tier 2) | `47adb40a0a49…` |
+| 23 | 1973 | `turn` | AUra (ACT, hinglish): Ho gaya. Aapka card ending 5568 ab permanently block hai. Reference number BLK-88213. Naya | `08a4dba47047…` |
+| 24 | 2088 | `turn` | Caller (human, hinglish): mujhe kisi insaan se baat karni hai | `a394026c39c7…` |
+| 25 | 2118 | `handoff` | handover packet to CARDS with summary and actions done | `774c2e506111…` |
+| 26 | 2142 | `call_closed` | call closed: outcome **transferred**, 13 turns, 1 action | `514592c014ef…` |
+| 27 | 2168 | `turn` | AUra (TRANSFER, hinglish): Main aapko abhi hamari cards team se jod rahi hoon. Unhe is call ki saari jaankari mil gay | `dc24cffd9061…` |
 
 <details><summary>Raw events (JSON)</summary>
 
@@ -69,52 +69,52 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
 [
  {
   "seq": 1,
-  "ts": "2026-12-18T17:52:50.703605+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:17.910471+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "session_started",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "caller_id_registered": true
   },
-  "hash": "e5ccb9a8e6347e02d3d2bce6b2fda6e7244be7a98d62e297da328a8c0e5169bf"
+  "hash": "8ab2a90b4d9c2e67530f164b184d4c9a54485e1b655313066dcccf13dc91afc1"
  },
  {
   "seq": 2,
-  "ts": "2026-12-18T17:52:50.705106+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:17.982767+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "citations": [],
    "lang": "hinglish",
    "move": "GREET",
    "role": "agent",
    "text": "Namaste! AU Bank mein aapka swagat hai. Main AUra hoon, ek AI assistant. Yeh call quality aur training ke liye record ki ja rahi hai. Aap Hindi, English ya Hinglish mein baat kar sakte hain. Boliye, kya madad karoon?"
   },
-  "hash": "f31f7d96fb8b9978b0fd10089cba099145565b6846f4fc08cdc01a9529ce704c"
+  "hash": "1422e2037f7acd62b04cc3fec608157a8078c8f7d1352958148ad483756ed88a"
  },
  {
   "seq": 3,
-  "ts": "2026-12-18T17:52:50.709753+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:18.221425+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "intent": "kb_question",
    "lang": "hinglish",
    "role": "caller",
    "slots": {},
    "text": "senior citizen ke liye FD rate kya hai ek saal ka"
   },
-  "hash": "896eb6b1196bed7a761ae80bdf417cb912a1ba9bd080431c0e6925add68f53b7"
+  "hash": "4b56fbc2ea6e57f70e2159177728419cd78c92becff5b83d30786383b613f39c"
  },
  {
   "seq": 4,
-  "ts": "2026-12-18T17:52:50.719610+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:18.656630+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "citations": [
     "Rates at a Glance — Term deposits < ₹3 crore, senior citizens"
    ],
@@ -123,15 +123,15 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
    "role": "agent",
    "text": "Senior citizens ko 1 saal ke FD par 7.75 percent saalana byaj milta hai. Aur kuch madad karoon?"
   },
-  "hash": "5a128daac2b00963d4813f8661fbfd3d22a12fb2c9cde909124f8d545207f93e"
+  "hash": "a427ca1abaf31a3244c0c33e6d34b40e05e9582a5fd903d91292ffb17fd6132d"
  },
  {
   "seq": 5,
-  "ts": "2026-12-18T17:52:50.722309+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:18.779559+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "intent": "block_card",
    "lang": "hinglish",
    "role": "caller",
@@ -141,15 +141,15 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
    },
    "text": "mera debit card kho gaya, block karo"
   },
-  "hash": "7bb7e2411056c482ea056888db0d8767c23aed91023323002cefe10eb9209f94"
+  "hash": "92345facec3268919552793b42df6c6e1e3aa7a846960b5cf279000b99808e15"
  },
  {
   "seq": 6,
-  "ts": "2026-12-18T17:52:50.722773+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:18.818126+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "gate_decision",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "data": {
     "current_tier": 0,
     "required_tier": 2
@@ -159,45 +159,45 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
    "tier": 0,
    "tool": "block_card"
   },
-  "hash": "b596c7fac9836cd7f023f0c2b192f74f406f2a925605ec49b4c055f8f2a366be"
+  "hash": "f63e6c51b30ef90fc68c22df5b79db2a60eddc994033f4ae2bfee4e6793edc0d"
  },
  {
   "seq": 7,
-  "ts": "2026-12-18T17:52:50.723102+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:18.852899+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "citations": [],
    "lang": "hinglish",
    "move": "VERIFY",
    "role": "agent",
    "text": "Zaroor. Aapke account ki suraksha ke liye, apne debit card ya savings account ke aakhri chaar digit bataiye."
   },
-  "hash": "ac839312d7ba842464ce1704960d99a1d29efdeea7644102c4fdec258a60df4f"
+  "hash": "8581d27c6ee68e4d30d5d422c4ea7fc95fc43cf728ff0f3e76d2a335655e5ad6"
  },
  {
   "seq": 8,
-  "ts": "2026-12-18T17:52:50.725241+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:18.980603+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "intent": "digits",
    "lang": "hinglish",
    "role": "caller",
    "slots": {},
    "text": "5568"
   },
-  "hash": "cc9cfa6f81d77ffe79e52c3d29bccc4dcf8f27ec9823ed28d3170fbf0fa6dc2a"
+  "hash": "32073a4bb008713a5a29959a9b990baa7442326f4193dfa0ec0cf96c8f9842de"
  },
  {
   "seq": 9,
-  "ts": "2026-12-18T17:52:50.725584+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.014096+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "gate_decision",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "data": {
     "tier": 1
    },
@@ -206,15 +206,15 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
    "tier": 1,
    "tool": null
   },
-  "hash": "286cc596136b6c8630af02152b115c0fa87aedf6b575cb041b2c6c4bcd49fb8f"
+  "hash": "75e5f8f126ac002a2d8f89280c40ad2ea764f1d1a87f66250ae831a575c46d92"
  },
  {
   "seq": 10,
-  "ts": "2026-12-18T17:52:50.725972+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.052042+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "gate_decision",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "data": {
     "card_outstanding": null,
     "debit_card_type": "Platinum Debit Card",
@@ -241,15 +241,15 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
    "tier": 1,
    "tool": "get_relationship_summary"
   },
-  "hash": "ff7f9b912dffa53377220ae52abfd42469228cfcbec162d649327de87275df67"
+  "hash": "6e822961215cc0ac3f9319fed11b54334eec5de63a3c89da67c49a2e724a246f"
  },
  {
   "seq": 11,
-  "ts": "2026-12-18T17:52:50.726231+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.090051+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "gate_decision",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "data": {
     "current_tier": 1,
     "required_tier": 2
@@ -259,56 +259,56 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
    "tier": 1,
    "tool": "block_card"
   },
-  "hash": "485951efbf94b43f35c1052c4e4098f08df44d3e0371892724ed85a8f4856dfd"
+  "hash": "0afa5024166497f8e710a93c2918366ac0a36b4067421d9080775c2980d23f57"
  },
  {
   "seq": 12,
-  "ts": "2026-12-18T17:52:50.726503+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.124926+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "gate_decision",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "data": {},
    "kind": "ALLOW",
    "reason": "otp sent to registered mobile (simulated SMS)",
    "tier": 1,
    "tool": null
   },
-  "hash": "548efea7fd37d131c131175225e3eb856a8af7d592003e73b33dd5c41daabd50"
+  "hash": "f31474a74331d5e4624f5542dbfa5cc1fe4f30a50fab8106416d766fdd6cf7dc"
  },
  {
   "seq": 13,
-  "ts": "2026-12-18T17:52:50.726836+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.162132+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "citations": [],
    "lang": "hinglish",
    "move": "VERIFY",
    "role": "agent",
    "text": "Dhanyavaad Rahul ji, aap verify ho gaye hain. Is kaam ke liye maine aapke registered mobile par ek OTP bheja hai. Kripya use phone ke keypad par type kijiye, bolkar mat bataiye."
   },
-  "hash": "4a5355e15fb76546fa1746f7a3394b53afc1d07ad49c4ba85b5742b0d3b8b332"
+  "hash": "5939a0da61cb957a571cc467057fac7c073828e9306986603dc0bcda0133a970"
  },
  {
   "seq": 14,
-  "ts": "2026-12-18T17:52:50.728927+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.292904+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "keypad",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "digits_len": 6
   },
-  "hash": "d8501db5e04f25875c10fcca77e7a868a32a2a0b9314c94d9173e585cd32e86d"
+  "hash": "8535241dc18d461586b3cf7e04e608f696e58b9b53b880a1414bea149b56c750"
  },
  {
   "seq": 15,
-  "ts": "2026-12-18T17:52:50.729219+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.339264+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "gate_decision",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "data": {
     "tier": 2
    },
@@ -317,15 +317,15 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
    "tier": 2,
    "tool": null
   },
-  "hash": "47e6a3d3200c2b3a02505f16f4987eda6b0946e8461332d00855d056ba7c3a86"
+  "hash": "fc9eceb9339068e3bdd84293850774a2614a1d95970eff0b7294276e402264ad"
  },
  {
   "seq": 16,
-  "ts": "2026-12-18T17:52:50.729541+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.374314+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "gate_decision",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "data": {
     "card": "debit",
     "card_type": "Platinum Debit Card",
@@ -341,30 +341,30 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
    "tier": 2,
    "tool": "block_card"
   },
-  "hash": "c710f664acc1a172b72ef9ab2e282b2e83669f74be81e40c0548a97e1204738f"
+  "hash": "fe058d6f52523553ab991b103eca313b6fe7777641a1c801a309fbe0c2136562"
  },
  {
   "seq": 17,
-  "ts": "2026-12-18T17:52:50.729864+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.410858+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "citations": [],
    "lang": "hinglish",
    "move": "CLARIFY",
    "role": "agent",
    "text": "Code verify ho gaya. debit card ending 5568 ko temporary block karoon, jise baad mein khol sakte hain, ya permanent?"
   },
-  "hash": "b2af104c22c52f215b5239b9620738a4fcd3550c6a152323a10eda3ad1cdf92a"
+  "hash": "e8e9f4350be368c596f13c0be539dc73fb70a52efd855e81f88be650ba79c951"
  },
  {
   "seq": 18,
-  "ts": "2026-12-18T17:52:50.733404+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.595310+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "intent": "unknown",
    "lang": "en",
    "role": "caller",
@@ -373,15 +373,15 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
    },
    "text": "permanent"
   },
-  "hash": "e741d04167cff98414292b297c04246377c536163f736ccc26298b7a53b5a64a"
+  "hash": "cb9c239e9cf72f4dc3c91e170baa89766e55a5220ed0cae5331dd34d17f7db6b"
  },
  {
   "seq": 19,
-  "ts": "2026-12-18T17:52:50.733847+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.633058+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "gate_decision",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "data": {
     "action": "block_card",
     "params": {
@@ -396,45 +396,45 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
    "tier": 2,
    "tool": "block_card"
   },
-  "hash": "3e20f9c1e4f078158a3be42312032a97537e59f249c1ed6f9303722c9afe41b9"
+  "hash": "5065e86f8e2614684c19280c09e306810e37cd6c1919512f5e993c1e9c242bfa"
  },
  {
   "seq": 20,
-  "ts": "2026-12-18T17:52:50.734178+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.668437+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "citations": [],
    "lang": "hinglish",
    "move": "CONFIRM",
    "role": "agent",
    "text": "Confirm kar loon: aapke Platinum Debit Card ending 5568 par permanent block. Kar doon? Haan ya na?"
   },
-  "hash": "f49a8e744420544772e691f0859f40c00dc0e094bf4d1a431622107fb47e782b"
+  "hash": "433dbb5b0dfd046444c686bf5e49d00b428a182483ff028bec609e71d50b4df8"
  },
  {
   "seq": 21,
-  "ts": "2026-12-18T17:52:50.736620+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.805484+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "intent": "unknown",
    "lang": "hinglish",
    "role": "caller",
    "slots": {},
    "text": "haan ji kar do"
   },
-  "hash": "3dfb3e30167c03f24374a0616a749a8b12f310ae4eb98fc8a7676def38412065"
+  "hash": "f86559ee6e7c4e63cde20dcc68d3619c62246c621ba30eefce8389d550e09cbd"
  },
  {
   "seq": 22,
-  "ts": "2026-12-18T17:52:50.736968+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.844456+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "gate_decision",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "data": {
     "detail": {
      "kind": "debit",
@@ -451,42 +451,42 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
    "tier": 2,
    "tool": "block_card"
   },
-  "hash": "39aea1ce143ca9058f4d9dd4273caa6d0eb6d991ac877133f11f9478acd5ff98"
+  "hash": "47adb40a0a49fd8b8b30502a40b1a04ebfe5ec27915e96e76e8048d969c6a57d"
  },
  {
   "seq": 23,
-  "ts": "2026-12-18T17:52:50.737322+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.883595+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "citations": [],
    "lang": "hinglish",
    "move": "ACT",
    "role": "agent",
    "text": "Ho gaya. Aapka card ending 5568 ab permanently block hai. Reference number BLK-88213. Naya card app ya branch se mangwa sakte hain. Aur kuch madad karoon?"
   },
-  "hash": "99e1744e19652d9699b1fe3dd81daf3f6d3f71415c877e3978392b44eee4221a"
+  "hash": "08a4dba470476939eb116c2e0e3b3738d206ccfad14ef04ca660ff36a04bce48"
  },
  {
   "seq": 24,
-  "ts": "2026-12-18T17:52:50.739531+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:19.998699+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "intent": "human",
    "lang": "hinglish",
    "role": "caller",
    "slots": {},
    "text": "mujhe kisi insaan se baat karni hai"
   },
-  "hash": "1e233d340baab7e89f03d1c8a1d61ef85621ae7527b3bb02af1e71336267a013"
+  "hash": "a394026c39c783cc821cb105e9fa04b5eef27923fb91eb5e47790ddd185acad9"
  },
  {
   "seq": 25,
-  "ts": "2026-12-18T17:52:50.740010+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:20.028405+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "handoff",
   "payload": {
    "actions_done": [
@@ -501,7 +501,7 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
     }
    ],
    "auth_tier": 2,
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "caller_said": [
     "permanent",
     "haan ji kar do",
@@ -521,35 +521,35 @@ Each row's hash covers the row and the previous hash, so changing or deleting an
    "summary": "Rahul, verified (tier 2). asked about: kb question, block card. block card done (ref BLK-88213). transfer: caller asked for a human.",
    "verified": true
   },
-  "hash": "4f396893cb4f9a4c9f1e6312f7f6ff4cd2f4b935a836b7fec7ee79834408460d"
+  "hash": "774c2e506111e39dd5b39d0de900180b075412a037d9efc6fc25a492304ee76a"
  },
  {
   "seq": 26,
-  "ts": "2026-12-18T17:52:50.740286+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:20.052263+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "call_closed",
   "payload": {
    "actions": 1,
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "outcome": "transferred",
    "turns": 13
   },
-  "hash": "8277ec3d5337b3cf009a3ea1ede6db1a8340ef5f57268c59db48b07925d73dbf"
+  "hash": "514592c014efe7c49f9a633e5e84ee43842f01a050e1a71523062b3bd346dd80"
  },
  {
   "seq": 27,
-  "ts": "2026-12-18T17:52:50.740650+00:00",
-  "call_id": "CALL-5CC8B1BD42",
+  "ts": "2026-12-20T07:33:20.078441+00:00",
+  "call_id": "CALL-6FCCB3A14B",
   "event": "turn",
   "payload": {
-   "call_id": "CALL-5CC8B1BD42",
+   "call_id": "CALL-6FCCB3A14B",
    "citations": [],
    "lang": "hinglish",
    "move": "TRANSFER",
    "role": "agent",
    "text": "Main aapko abhi hamari cards team se jod rahi hoon. Unhe is call ki saari jaankari mil gayi hai, aapko dobara batana nahi padega."
   },
-  "hash": "130f5a8b7f45004802c84b4f5ad8f9e5594217ed9ea1bf3fd3e5861f96272858"
+  "hash": "dc24cffd9061ef8f126f067c47f1367380ddf6e359976d93a57618bbca891078"
  }
 ]
 ```
