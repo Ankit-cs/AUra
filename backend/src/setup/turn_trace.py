@@ -10,7 +10,7 @@ _active = ContextVar("turn_timings", default=None)
 
 @lru_cache(maxsize=1)
 def _tracer():
-    if os.getenv("HAANJI_TRACING") != "1":
+    if os.getenv("AURA_TRACING") != "1":
         return None
     try:
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -22,9 +22,9 @@ def _tracer():
         if not endpoint:
             raise ValueError
         exporter = OTLPSpanExporter(endpoint=endpoint)
-        provider = TracerProvider(resource=Resource({"service.name": "haanji"}))
+        provider = TracerProvider(resource=Resource({"service.name": "aura"}))
         provider.add_span_processor(BatchSpanProcessor(exporter))
-        return provider.get_tracer("haanji.streaming")
+        return provider.get_tracer("aura.streaming")
     except Exception:
         logging.getLogger(__name__).warning("Tracing unavailable. Check the tracing extra and OTLP configuration.")
         return None
@@ -33,7 +33,7 @@ def _tracer():
 def record_ms(stage: str, ms: float) -> None:
     metrics = _active.get()
     if metrics is not None and stage in ("llm", "tts") and type(ms) in (float, int):
-        key = f"haanji.{stage}_ms"
+        key = f"aura.{stage}_ms"
         metrics[key] += ms
 
 
@@ -43,16 +43,16 @@ def turn(stt_tail_ms: float | None):
     if tracer is None:
         yield
         return
-    metrics = {"haanji.llm_ms": 0.0, "haanji.tts_ms": 0.0, "haanji.completed": False}
+    metrics = {"aura.llm_ms": 0.0, "aura.tts_ms": 0.0, "aura.completed": False}
     if stt_tail_ms is not None:
-        metrics["haanji.stt_last_partial_to_final_ms"] = stt_tail_ms
+        metrics["aura.stt_last_partial_to_final_ms"] = stt_tail_ms
     token = _active.set(metrics)
     span = None
     with suppress(Exception):
-        span = tracer.start_span("haanji.stream.turn")
+        span = tracer.start_span("aura.stream.turn")
     try:
         yield
-        metrics["haanji.completed"] = True
+        metrics["aura.completed"] = True
     finally:
         _active.reset(token)
         if span is not None:

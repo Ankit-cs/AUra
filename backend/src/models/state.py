@@ -7,7 +7,7 @@ instance can continue the call. The browser cannot read it (no customer data bef
 verification, no one-time-code material) and cannot change it (tier, consent, balances): a
 snapshot is only unpickled after GCM authentication succeeds.
 
-The signing key comes from HAANJI_STATE_KEY, else it is derived from the server's Sarvam or
+The signing key comes from AURA_STATE_KEY, else it is derived from the server's Sarvam or
 LLM key (both secret, both already set in production), else it is random per process (local
 development, where the in-memory call table is enough anyway).
 """
@@ -20,7 +20,7 @@ import secrets
 import time
 import zlib
 
-from haanji.crypto import DecryptError, derive, open_sealed, seal
+from aura.crypto import DecryptError, derive, open_sealed, seal
 
 MAX_AGE_S = 2 * 60 * 60
 MAX_TOKEN = 60_000
@@ -75,7 +75,7 @@ class _Unpickler(pickle.Unpickler):
         if pid == "otp_delivery":
             return lambda s, code: rt.sms_outbox.__setitem__(s.call_id, code)
         if pid == "llm":
-            from haanji.dialogue.llm_nlu import LlmUnderstanding
+            from aura.dialogue.llm_nlu import LlmUnderstanding
             return LlmUnderstanding()
         raise pickle.UnpicklingError(f"unknown shared object {pid!r}")
 
@@ -103,7 +103,7 @@ def load(rt, token: str, call_id: str):
         body = open_sealed(_key(), token, call_id.encode())
     except DecryptError as err:
         raise StateError("call state failed authentication") from err
-    # authenticated: this is data a HaanJi server wrote itself, for this call
+    # authenticated: this is data a AUra server wrote itself, for this call
     payload, engine = _Unpickler(io.BytesIO(zlib.decompress(body)), rt).load()
     if payload["call_id"] != call_id:
         raise StateError("call state is for another call")

@@ -7,11 +7,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 
 
 def load_env(path: Path = ENV_FILE) -> None:
-    if os.environ.get("HAANJI_NO_DOTENV") == "1" and path == ENV_FILE:
+    if os.environ.get("AURA_NO_DOTENV") == "1" and path == ENV_FILE:
         return  # tests run without the developer's real keys
     if not path.exists():
         return

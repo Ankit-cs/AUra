@@ -7,11 +7,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from haanji.bank_sim import SimulatedCoreBanking
-from haanji.dialogue.engine import CallEngine
-from haanji.gate import PolicyGate
-from haanji.kb import KnowledgeBase
-from haanji.ledger import CallLedger
+from aura.bank_sim import SimulatedCoreBanking
+from aura.dialogue.engine import CallEngine
+from aura.gate import PolicyGate
+from aura.kb import KnowledgeBase
+from aura.ledger import CallLedger
 
 
 @dataclass
@@ -31,7 +31,7 @@ class Runtime:
         to, sender = self.sms_route.get(s.call_id), self.sms_sender
         if not (to and sender):
             return
-        body = (f"HaanJi demo: {code} is your one-time code for this call. Never share it. "
+        body = (f"AUra demo: {code} is your one-time code for this call. Never share it. "
                 "Simulated bank, not AU Small Finance Bank.")
 
         def send() -> None:
@@ -51,14 +51,14 @@ class Runtime:
     def new_call(self, caller_mobile: str | None, fallback=None, translator=None) -> CallEngine:
         gate = PolicyGate(self.bank, audit=self.ledger,
                           otp_delivery=self._deliver_otp)
-        if fallback is None and os.environ.get("HAANJI_NLU", "rules") == "hybrid":
-            from haanji.dialogue.llm_nlu import LlmUnderstanding
+        if fallback is None and os.environ.get("AURA_NLU", "rules") == "hybrid":
+            from aura.dialogue.llm_nlu import LlmUnderstanding
             fallback = LlmUnderstanding()
-        from haanji.dialogue.phrasing import Phraser
-        from haanji.kb.select import CardSelector
+        from aura.dialogue.phrasing import Phraser
+        from aura.kb.select import CardSelector
         phraser, selector = Phraser(), CardSelector()
         if translator is None:
-            from haanji.lang.translate import shared
+            from aura.lang.translate import shared
             t = shared()
             translator = t if t.enabled else None
         return CallEngine(gate, self.kb, caller_mobile, audit=self.ledger, fallback=fallback,

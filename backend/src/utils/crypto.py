@@ -1,7 +1,7 @@
-"""Keys and authenticated encryption for data HaanJi keeps (call state, the ledger at rest).
+"""Keys and authenticated encryption for data AUra keeps (call state, the ledger at rest).
 
 One root secret, separate keys per purpose (HMAC-SHA256 key derivation), so a key used for
-one thing can never decrypt another. The root comes from HAANJI_STATE_KEY, else from the
+one thing can never decrypt another. The root comes from AURA_STATE_KEY, else from the
 server's Sarvam or LLM key (secret and already configured in production). With none set
 (tests, a laptop without keys) there is no stable key: callers decide what that means
 (call state uses a per-process key; the ledger stores redacted plaintext and reports it).
@@ -17,7 +17,7 @@ import secrets
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-_ROOT_VARS = ("HAANJI_STATE_KEY", "SARVAM_API_KEY", "LLM_API_KEY", "GROQ_API_KEY")
+_ROOT_VARS = ("AURA_STATE_KEY", "SARVAM_API_KEY", "LLM_API_KEY", "GROQ_API_KEY")
 
 
 class DecryptError(Exception):
@@ -37,9 +37,9 @@ def derive(purpose: str) -> bytes | None:
     if root is None:
         return None
     # the state key keeps its original derivation, so calls in progress survive an upgrade
-    label = b"haanji-call-state-v1" if purpose == "call-state" else f"haanji-{purpose}-v1".encode()
-    if purpose == "call-state" and os.environ.get("HAANJI_STATE_KEY"):
-        return hashlib.sha256(os.environ["HAANJI_STATE_KEY"].encode()).digest()
+    label = b"aura-call-state-v1" if purpose == "call-state" else f"aura-{purpose}-v1".encode()
+    if purpose == "call-state" and os.environ.get("AURA_STATE_KEY"):
+        return hashlib.sha256(os.environ["AURA_STATE_KEY"].encode()).digest()
     return hmac.new(root, label, hashlib.sha256).digest()
 
 
